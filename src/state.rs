@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use wgpu::util::DeviceExt;
+use cgmath::Zero;
+use wgpu::{VertexStepMode::Instance, util::DeviceExt};
 use winit::{
     application::ApplicationHandler,
     event::*,
@@ -10,9 +11,11 @@ use winit::{
 };
 
 use crate::{
-    CameraUniform, INDICES, OPENGL_TO_WGPU_MATRIX, VERTICES, Vertex, camera::CameraController,
-    texture,
+    CameraUniform, INDICES, InstanceRaw, NUM_INSTANCE_PER_ROW, OPENGL_TO_WGPU_MATRIX, VERTICES,
+    Vertex, camera::CameraController, texture,
 };
+
+use cgmath::prelude::*;
 
 pub struct Camera {
     pub eye: cgmath::Point3<f32>,
@@ -58,6 +61,9 @@ pub struct State {
     camera_bind_group: wgpu::BindGroup,
 
     camera_controller: CameraController,
+
+    instances: Vec<crate::Instance>,
+    instance_buffer: wgpu::Buffer,
 }
 
 impl State {
@@ -223,7 +229,7 @@ impl State {
                 module: &shader,
                 entry_point: Some("vs_main"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[Some(Vertex::desc())],
+                buffers: &[Some(Vertex::desc()), Some(InstanceRaw::desc())],
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
@@ -266,6 +272,37 @@ impl State {
             usage: wgpu::BufferUsages::INDEX,
         });
 
+        let instances = (0..NUM_INSTANCE_PER_ROW)
+            .flat_map(|z| {
+                (0..NUM_INSTANCE_PER_ROW).map(move |x| {
+                    let position = cgmath::Vector3 {
+                        x: x as f32,
+                        y: 0.0,
+                        z: z as f32,
+                    };
+                    let rotation = if position.is_zero() {
+                        cgmath::Quaternion::from_axis_angle(
+                            cgmath::Vector3::unit_z(),
+                            cgmath::Deg(0.0),
+                        )
+                    } else {
+                        cgmath::Quaternion::from_axis_angle(position.normalize(), cgmath::Deg(45.0))
+                    };
+                    crate::Instance { position, rotation }
+                })
+            })
+            .collect::<Vec<_>>();
+
+        let instance_data = instances
+            .iter()
+            .map(crate::Instance::to_raw)
+            .collect::<Vec<_>>();
+        let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("Instance Buffer"),
+            contents: bytemuck::cast_slice(&instance_data),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+
         Ok(Self {
             surface,
             device,
@@ -284,6 +321,8 @@ impl State {
             camera_buffer,
             camera_bind_group,
             camera_controller: CameraController::new(0.01),
+            instances,
+            instance_buffer,
         })
     }
 
@@ -360,8 +399,9 @@ impl State {
             render_pass.set_bind_group(0, &self.diffuse_bind_group, &[]);
             render_pass.set_bind_group(1, &self.camera_bind_group, &[]);
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+            render_pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-            render_pass.draw_indexed(0..self.num_indices, 0, 0..1);
+            render_pass.draw_indexed(0..self.num_indices, 0, 0..self.instances.len() as u32);
         }
 
         // submit will accept anything that implements IntoIter
