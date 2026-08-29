@@ -1,6 +1,9 @@
 struct Camera {
+    view_pos: vec4<f32>,
     view_proj: mat4x4<f32>,
 }
+@group(1) @binding(0)
+var<uniform> carmera: Camera;
 
 @group(0) @binding(0)
 var<uniform> camera: Camera;
