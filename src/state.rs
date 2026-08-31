@@ -1,36 +1,22 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use cgmath::Zero;
 use wgpu::util::DeviceExt;
-use winit::{event_loop::ActiveEventLoop, keyboard::KeyCode, window::Window};
+use winit::{
+    event::{MouseButton, MouseScrollDelta},
+    event_loop::ActiveEventLoop,
+    keyboard::KeyCode,
+    window::Window,
+};
 
 use crate::{
-    CameraUniform, InstanceRaw, LightUniform, NUM_INSTANCE_PER_ROW, OPENGL_TO_WGPU_MATRIX,
-    camera::CameraController,
+    CameraUniform, InstanceRaw, LightUniform, NUM_INSTANCE_PER_ROW,
+    camera::{self, Camera, CameraController, Projection},
     model::{self, DrawLight, DrawModel, Model, Vertex},
     resources, texture,
 };
 
 use cgmath::prelude::*;
-
-pub struct Camera {
-    pub eye: cgmath::Point3<f32>,
-    pub target: cgmath::Point3<f32>,
-    pub up: cgmath::Vector3<f32>,
-    pub aspect: f32,
-    pub fovy: f32,
-    pub znear: f32,
-    pub zfar: f32,
-}
-
-impl Camera {
-    pub fn build_view_projection_matrix(&self) -> cgmath::Matrix4<f32> {
-        let view = cgmath::Matrix4::look_at_rh(self.eye, self.target, self.up);
-        let proj = cgmath::perspective(cgmath::Deg(self.fovy), self.aspect, self.znear, self.zfar);
-
-        return OPENGL_TO_WGPU_MATRIX * proj * view;
-    }
-}
 
 // This will store the state of our game
 pub struct State {
@@ -50,7 +36,9 @@ pub struct State {
     camera_buffer: wgpu::Buffer,
     camera_bind_group: wgpu::BindGroup,
 
+    projection: Projection,
     camera_controller: CameraController,
+    mouse_pressed: bool,
 
     instances: Vec<crate::Instance>,
     instance_buffer: wgpu::Buffer,
@@ -125,7 +113,8 @@ impl State {
 
         let diffuse_bytes = include_bytes!("../happy-tree.png");
         let diffuse_texture =
-            texture::Texture::from_bytes(&device, &queue, diffuse_bytes, "happy-tree.png", false).unwrap();
+            texture::Texture::from_bytes(&device, &queue, diffuse_bytes, "happy-tree.png", false)
+                .unwrap();
 
         let texture_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -166,18 +155,13 @@ impl State {
                 ],
             });
 
-        let camera = Camera {
-            eye: (0.0, 1.0, 2.0).into(),
-            target: (0.0, 0.0, 0.0).into(),
-            up: cgmath::Vector3::unit_y(),
-            aspect: config.width as f32 / config.height as f32,
-            fovy: 45.0,
-            znear: 0.1,
-            zfar: 100.0,
-        };
+        let camera = Camera::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
+        let projection =
+            camera::Projection::new(config.width, config.height, cgmath::Deg(45.0), 0.1, 100.0);
+        let camera_controller = camera::CameraController::new(4.0, 0.4);
 
         let mut camera_uniform = CameraUniform::new();
-        camera_uniform.update_view_proj(&camera);
+        camera_uniform.update_view_proj(&camera, &projection);
 
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("camera buffer"),
@@ -345,7 +329,9 @@ impl State {
             camera_uniform,
             camera_buffer,
             camera_bind_group,
-            camera_controller: CameraController::new(0.01),
+            projection,
+            mouse_pressed: false,
+            camera_controller,
             instances,
             instance_buffer,
             depth_texture,
@@ -367,6 +353,7 @@ impl State {
         }
         self.depth_texture =
             texture::Texture::create_depth_texture(&self.device, &self.config, "depth texture");
+        self.projection.resize(width, height);
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
@@ -469,9 +456,29 @@ impl State {
         }
     }
 
-    pub fn update(&mut self) {
-        self.camera_controller.update_camera(&mut self.camera);
-        self.camera_uniform.update_view_proj(&self.camera);
+    pub fn handle_mouse_scroll(&mut self, delta: MouseScrollDelta) {
+        self.camera_controller.handle_mouse_scroll(&delta);
+    }
+
+    pub fn handle_mouse_click(&mut self, button: &MouseButton, is_pressed: bool) {
+        self.mouse_pressed = if let MouseButton::Left = *button {
+            is_pressed
+        } else {
+            false
+        }
+    }
+
+    pub fn handle_mouse(&mut self, delta: (f64, f64)) {
+        if !self.mouse_pressed {
+            return;
+        }
+        self.camera_controller.handle_mouse(delta.0, delta.1);
+    }
+
+    pub fn update(&mut self, dt: Duration) {
+        self.camera_controller.update_camera(&mut self.camera, dt);
+        self.camera_uniform
+            .update_view_proj(&self.camera, &self.projection);
         self.queue.write_buffer(
             &self.camera_buffer,
             0,
@@ -479,10 +486,11 @@ impl State {
         );
         // Update the light
         let old_position: cgmath::Vector3<_> = self.light_uniform.position.into();
-        self.light_uniform.position =
-            (cgmath::Quaternion::from_axis_angle((0.0, 1.0, 0.0).into(), cgmath::Deg(0.05))
-                * old_position)
-                .into();
+        self.light_uniform.position = (cgmath::Quaternion::from_axis_angle(
+            (0.0, 1.0, 0.0).into(),
+            cgmath::Deg(60.0 * dt.as_secs_f32()),
+        ) * old_position)
+            .into();
         self.queue.write_buffer(
             &self.light_buffer,
             0,

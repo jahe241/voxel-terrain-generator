@@ -1,6 +1,6 @@
 use winit::event_loop::EventLoop;
 
-use crate::{app::App, state::Camera};
+use crate::{app::App, camera::{Camera, OPENGL_TO_WGPU_MATRIX, Projection}};
 
 use cgmath::prelude::*;
 
@@ -100,9 +100,9 @@ impl CameraUniform {
         }
     }
 
-    fn update_view_proj(&mut self, camera: &Camera) {
-        self.view_position = camera.eye.to_homogeneous().into();
-        self.view_proj = camera.build_view_projection_matrix().into();
+    fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
+        self.view_position = camera.position.to_homogeneous().into();
+        self.view_proj = (projection.calc_matrix() * camera.cacl_matrix()).into();
     }
 }
 
@@ -115,13 +115,6 @@ pub struct LightUniform {
     padding2: u32,
 }
 
-#[rustfmt::skip]
-pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::from_cols(
-    cgmath::Vector4::new(1.0, 0.0, 0.0, 0.0),
-    cgmath::Vector4::new(0.0, 1.0, 0.0, 0.0),
-    cgmath::Vector4::new(0.0, 0.0, 0.5, 0.0),
-    cgmath::Vector4::new(0.0, 0.0, 0.5, 1.0),
-);
 
 pub fn run() -> anyhow::Result<()> {
     env_logger::init();
