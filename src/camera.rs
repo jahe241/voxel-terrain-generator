@@ -1,7 +1,6 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
-use anyhow::Ok;
-use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, num_traits::real::Real, perspective};
+use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, perspective};
 use wgpu::util::DeviceExt;
 use winit::{dpi::PhysicalPosition, event::*, keyboard::KeyCode};
 

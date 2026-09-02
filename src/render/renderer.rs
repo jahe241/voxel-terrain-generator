@@ -3,7 +3,7 @@ use wgpu::util::DeviceExt;
 use crate::{
     camera,
     render::{context, texture},
-    voxel::{self, INDICES, VERTICES},
+    voxel::{self},
     world,
 };
 
@@ -122,11 +122,9 @@ impl Renderer {
             bytemuck::cast_slice(&scene_vertices),
         );
         let scene_indices = scene.get_indices();
-        gpu_context.queue.write_buffer(
-            &self.index_buffer,
-            0,
-            bytemuck::cast_slice(&scene_indices),
-        );
+        gpu_context
+            .queue
+            .write_buffer(&self.index_buffer, 0, bytemuck::cast_slice(&scene_indices));
 
         let view = output
             .texture

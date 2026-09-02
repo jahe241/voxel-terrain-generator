@@ -9,7 +9,7 @@ use winit::{
 
 use crate::{
     camera::{self, CameraEngineResource},
-    render::{context, renderer, texture},
+    render::{context, renderer},
     world::scene::Scene,
 };
 
@@ -49,7 +49,7 @@ impl Engine {
             return Ok(());
         }
 
-        self.renderer.render(&self.gpu_context, &self.camera, &self.scene);
+        self.renderer.render(&self.gpu_context, &self.camera, &self.scene)?;
         Ok(())
     }
 

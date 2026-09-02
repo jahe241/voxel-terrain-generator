@@ -1,16 +1,15 @@
 use winit::event_loop::EventLoop;
 
-use crate::{app::App, camera::{Camera, OPENGL_TO_WGPU_MATRIX, Projection}};
+use crate::app::App;
 
 pub mod app;
 pub mod camera;
+pub mod engine;
 pub mod model;
 pub mod playground;
 pub mod render;
-pub mod engine;
 pub mod voxel;
 pub mod world;
-
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
@@ -20,7 +19,6 @@ pub struct LightUniform {
     pub color: [f32; 3],
     padding2: u32,
 }
-
 
 pub fn run() -> anyhow::Result<()> {
     env_logger::init();
