@@ -12,6 +12,7 @@ pub mod resources;
 pub mod render;
 pub mod engine;
 pub mod voxel;
+pub mod world;
 
 
 #[repr(C)]

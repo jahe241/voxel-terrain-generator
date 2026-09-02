@@ -4,6 +4,7 @@ use crate::{
     camera,
     render::{context, texture},
     voxel::{self, INDICES, VERTICES},
+    world,
 };
 
 pub struct Renderer {
@@ -24,13 +25,15 @@ impl Renderer {
 
         let camera_res = camera::CameraGPUResource::new(&gpu_context.device);
 
+        let scene = world::scene::Scene::default();
+
         let vertex_buffer =
             gpu_context
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("Vertex Buffer"),
-                    contents: bytemuck::cast_slice(VERTICES),
-                    usage: wgpu::BufferUsages::VERTEX,
+                    contents: bytemuck::cast_slice(&scene.get_vertices()),
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 });
 
         let index_buffer =
@@ -38,8 +41,8 @@ impl Renderer {
                 .device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                     label: Some("Index buffer"),
-                    contents: bytemuck::cast_slice(INDICES),
-                    usage: wgpu::BufferUsages::INDEX,
+                    contents: bytemuck::cast_slice(&scene.get_indices()),
+                    usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
                 });
 
         let terrain_pipeline_layout =
@@ -79,6 +82,7 @@ impl Renderer {
         &mut self,
         gpu_context: &context::GPUContext,
         camera: &camera::CameraEngineResource,
+        scene: &world::scene::Scene,
     ) -> anyhow::Result<()> {
         let output = match gpu_context.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
@@ -110,6 +114,20 @@ impl Renderer {
             0,
             bytemuck::cast_slice(&[self.camera_res.camera_uniform]),
         );
+
+        let scene_vertices = scene.get_vertices();
+        gpu_context.queue.write_buffer(
+            &self.vertex_buffer,
+            0,
+            bytemuck::cast_slice(&scene_vertices),
+        );
+        let scene_indices = scene.get_indices();
+        gpu_context.queue.write_buffer(
+            &self.index_buffer,
+            0,
+            bytemuck::cast_slice(&scene_indices),
+        );
+        println!("Vertices: {}\t Indices: {}", scene_vertices.len(), scene_indices.len());
 
         let view = output
             .texture
@@ -156,7 +174,7 @@ impl Renderer {
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-            render_pass.draw_indexed(0..INDICES.len() as u32, 0, 0..1);
+            render_pass.draw_indexed(0..scene_indices.len() as u32, 0, 0..1);
         }
 
         // submit will accept anything that implements IntoIter
@@ -222,6 +240,10 @@ impl Renderer {
     }
 
     pub fn resize(&mut self, gpu_context: &context::GPUContext) {
-        self.depth_texture = texture::Texture::create_depth_texture(&gpu_context.device, &gpu_context.config, "Depth Texture");
+        self.depth_texture = texture::Texture::create_depth_texture(
+            &gpu_context.device,
+            &gpu_context.config,
+            "Depth Texture",
+        );
     }
 }

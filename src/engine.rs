@@ -10,6 +10,7 @@ use winit::{
 use crate::{
     camera::{self, CameraEngineResource},
     render::{context, renderer, texture},
+    world::scene::Scene,
 };
 
 pub struct Engine {
@@ -17,6 +18,7 @@ pub struct Engine {
     pub renderer: renderer::Renderer,
     pub camera: camera::CameraEngineResource,
     pub mouse_pressed: bool,
+    pub scene: Scene,
 }
 
 impl Engine {
@@ -30,6 +32,7 @@ impl Engine {
             renderer,
             camera,
             mouse_pressed: false,
+            scene: Scene::default(),
         })
     }
 
@@ -46,7 +49,7 @@ impl Engine {
             return Ok(());
         }
 
-        self.renderer.render(&self.gpu_context, &self.camera);
+        self.renderer.render(&self.gpu_context, &self.camera, &self.scene);
         Ok(())
     }
 

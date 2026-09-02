@@ -89,8 +89,34 @@ pub const INDICES: &[u16] = &[
     20, 21, 22,  20, 22, 23,
 ];
 
-pub struct Voxel {
-    pub vertices: Vec<Vertex>,
+pub struct WorldPosition {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
 }
 
-impl Voxel {}
+pub enum VoxelType {
+    DIRT,
+    AIR,
+}
+
+pub struct Voxel {
+    pub world_position: WorldPosition,
+    pub voxel_type: VoxelType,
+}
+
+impl Voxel {
+    pub fn new(world_position: WorldPosition, voxel_type: VoxelType) -> Self {
+        Self { world_position, voxel_type }
+    }
+
+    pub fn calc_vertices(&self) -> Vec<Vertex> {
+        let mut vertices = Vec::from(VERTICES);
+        for vertex in vertices.iter_mut() {
+            vertex.position[0] = vertex.position[0] + self.world_position.x;
+            vertex.position[1] = vertex.position[1] + self.world_position.y;
+            vertex.position[2] = vertex.position[2] + self.world_position.z;
+        }
+        vertices
+    }
+}

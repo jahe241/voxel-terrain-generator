@@ -119,12 +119,19 @@ impl CameraController {
                 self.amount_right = amount;
                 true
             }
+            KeyCode::Space => {
+                self.amount_up = amount;
+                true
+            }
+            KeyCode::ControlLeft => {
+                self.amount_down = amount;
+                true
+            }
             _ => false,
         }
     }
 
     pub fn handle_mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
-        println!("handle_mouse: mouse_dx={}, mouse_dy={}", mouse_dx, mouse_dy);
         self.rotate_horizontal = mouse_dx as f32 * 1000.0;
         self.rotate_vertical = -mouse_dy as f32 * 1000.0;
     }
@@ -152,10 +159,6 @@ impl CameraController {
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
 
-        println!(
-            "Camera Position: {:?}\tscrollward: {:?}\tself.scroll: {}\t dt: {}\tself.speed: {}\t",
-            camera.position, scrollward, self.scroll, dt, self.speed
-        );
 
         camera.position = camera.position + (scrollward * self.scroll * dt * self.speed * 1_000f32);
         self.scroll = 0.0;
