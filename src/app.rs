@@ -45,15 +45,16 @@ impl ApplicationHandler for App {
             Some(context) => context,
             None => return,
         };
-        let now = Instant::now();
-        let dt = now - self.last_frame_time;
-        println!("Frame Time: {}", dt.as_millis());
-        self.last_frame_time = now;
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::Resized(size) => app_state.resize(size.width, size.height),
             WindowEvent::RedrawRequested => {
+                let now = Instant::now();
+                let dt = now - self.last_frame_time;
+                self.last_frame_time = now;
                 app_state.update(dt);
+                let fps = 1000f64 / dt.as_millis() as f64;
+                println!("FPS: {}\tframe time: {}", fps, dt.as_secs_f64());
                 match app_state.render() {
                     Ok(_) => {}
                     Err(e) => {

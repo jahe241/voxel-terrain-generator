@@ -131,8 +131,8 @@ impl CameraController {
     }
 
     pub fn handle_mouse(&mut self, mouse_dx: f64, mouse_dy: f64) {
-        self.rotate_horizontal = mouse_dx as f32 * 1000.0;
-        self.rotate_vertical = -mouse_dy as f32 * 1000.0;
+        self.rotate_horizontal = mouse_dx as f32;
+        self.rotate_vertical = -mouse_dy as f32;
     }
 
     pub fn handle_mouse_scroll(&mut self, delta: &MouseScrollDelta) {
@@ -159,7 +159,7 @@ impl CameraController {
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
 
 
-        camera.position = camera.position + (scrollward * self.scroll * dt * self.speed * 1_000f32);
+        camera.position = camera.position + (scrollward * self.scroll * dt * self.speed);
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just

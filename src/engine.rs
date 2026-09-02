@@ -62,6 +62,9 @@ impl Engine {
     pub fn handle_key(&mut self, event_loop: &ActiveEventLoop, code: KeyCode, is_pressed: bool) {
         match (code, is_pressed) {
             (KeyCode::Escape, true) => event_loop.exit(),
+            (KeyCode::KeyR, true) => {
+                self.renderer.switch_line_pipeline(&self.gpu_context);
+            }
             _ => {
                 self.camera.camera_controller.handle_key(code, is_pressed);
             }

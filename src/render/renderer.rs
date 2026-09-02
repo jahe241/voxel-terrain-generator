@@ -10,7 +10,9 @@ use crate::{
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
     depth_texture: texture::Texture,
+    terrain_pipeline_layout: wgpu::PipelineLayout,
     terrain_render_pipeline: wgpu::RenderPipeline,
+    line_mode: bool,
 }
 
 impl Renderer {
@@ -44,13 +46,16 @@ impl Renderer {
                 Some(texture::Texture::DEPTH_FORMAT),
                 &[Some(voxel::Vertex::desc())],
                 shader,
+                false,
             )
         };
 
         Ok(Self {
             camera_res,
             depth_texture,
+            terrain_pipeline_layout,
             terrain_render_pipeline,
+            line_mode: false,
         })
     }
 
@@ -174,6 +179,23 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn switch_line_pipeline(&mut self, gpu_context: &context::GPUContext) {
+        let shader = wgpu::ShaderModuleDescriptor {
+            label: Some("Voxel Shader"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../shader.wgsl").into()),
+        };
+        self.line_mode = !self.line_mode;
+        self.terrain_render_pipeline = Renderer::create_render_pipeline(
+            &gpu_context.device,
+            &self.terrain_pipeline_layout,
+            gpu_context.config.format,
+            Some(texture::Texture::DEPTH_FORMAT),
+            &[Some(voxel::Vertex::desc())],
+            shader,
+            self.line_mode
+        )
+    }
+
     pub fn create_render_pipeline(
         device: &wgpu::Device,
         layout: &wgpu::PipelineLayout,
@@ -181,6 +203,7 @@ impl Renderer {
         depth_format: Option<wgpu::TextureFormat>,
         vertex_layouts: &[Option<wgpu::VertexBufferLayout>],
         shader: wgpu::ShaderModuleDescriptor,
+        line_mode: bool,
     ) -> wgpu::RenderPipeline {
         let shader = device.create_shader_module(shader);
 
@@ -209,7 +232,11 @@ impl Renderer {
                 front_face: wgpu::FrontFace::Ccw,
                 cull_mode: Some(wgpu::Face::Back),
                 unclipped_depth: false,
-                polygon_mode: wgpu::PolygonMode::Fill,
+                polygon_mode: if line_mode {
+                    wgpu::PolygonMode::Line
+                } else {
+                    wgpu::PolygonMode::Fill
+                },
                 conservative: false,
             },
             depth_stencil: depth_format.map(|format| wgpu::DepthStencilState {

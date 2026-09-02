@@ -39,4 +39,8 @@ impl ChunkMesh {
         }
         ChunkMesh { vertices, indices }
     }
+
+    pub fn mesh_chunk_face_culling(chunk: &Chunk) -> Self {
+        todo!()
+    }
 }
