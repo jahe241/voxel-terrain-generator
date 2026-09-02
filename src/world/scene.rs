@@ -1,7 +1,7 @@
 use crate::voxel::{INDICES, Vertex, Voxel, WorldPosition};
 
 pub struct Scene {
-    voxels: Vec<Voxel>,
+    pub voxels: Vec<Voxel>,
 }
 
 impl Default for Scene {
@@ -9,7 +9,15 @@ impl Default for Scene {
         let voxels = vec![
             Voxel::new(
                 WorldPosition {
-                    x: 1.5f32,
+                    x: 15f32,
+                    y: 1f32,
+                    z: 3f32,
+                },
+                crate::voxel::VoxelType::DIRT,
+            ),
+            Voxel::new(
+                WorldPosition {
+                    x: 0f32,
                     y: 0f32,
                     z: 0f32,
                 },
@@ -18,7 +26,7 @@ impl Default for Scene {
             Voxel::new(
                 WorldPosition {
                     x: 0f32,
-                    y: 0f32,
+                    y: 1f32,
                     z: 0f32,
                 },
                 crate::voxel::VoxelType::DIRT,
@@ -45,5 +53,9 @@ impl Scene {
             ret.extend(INDICES.iter().map(|e| e + base));
         }
         ret
+    }
+
+    pub fn add_voxel(&mut self, voxel: Voxel) {
+        self.voxels.push(voxel);
     }
 }

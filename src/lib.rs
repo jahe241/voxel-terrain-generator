@@ -2,13 +2,10 @@ use winit::event_loop::EventLoop;
 
 use crate::{app::App, camera::{Camera, OPENGL_TO_WGPU_MATRIX, Projection}};
 
-use cgmath::prelude::*;
-
 pub mod app;
 pub mod camera;
 pub mod model;
 pub mod playground;
-pub mod resources;
 pub mod render;
 pub mod engine;
 pub mod voxel;

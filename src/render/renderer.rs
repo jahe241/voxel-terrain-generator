@@ -127,7 +127,6 @@ impl Renderer {
             0,
             bytemuck::cast_slice(&scene_indices),
         );
-        println!("Vertices: {}\t Indices: {}", scene_vertices.len(), scene_indices.len());
 
         let view = output
             .texture
