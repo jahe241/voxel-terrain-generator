@@ -151,6 +151,13 @@ impl CameraController {
         let (pitch_sin, pitch_cos) = camera.pitch.0.sin_cos();
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
+
+        println!(
+            "Camera Position: {:?}\tscrollward: {:?}\tself.scroll: {}\t dt: {}\tself.speed: {}\t",
+            camera.position, scrollward, self.scroll, dt, self.speed
+        );
+
+        camera.position = camera.position + (scrollward * self.scroll * dt * self.speed * 1_000f32);
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just
