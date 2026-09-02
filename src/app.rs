@@ -1,20 +1,24 @@
 use std::{sync::Arc, time::Instant};
 
 use winit::{
-    application::ApplicationHandler, event::{DeviceEvent, ElementState, Event, KeyEvent, WindowEvent}, event_loop::{ActiveEventLoop, EventLoop}, keyboard::PhysicalKey, window::Window,
+    application::ApplicationHandler,
+    event::{DeviceEvent, ElementState, Event, KeyEvent, WindowEvent},
+    event_loop::{ActiveEventLoop, EventLoop},
+    keyboard::PhysicalKey,
+    window::Window,
 };
 
-use crate::state::State;
+use crate::{engine, render, state::State};
 
 pub struct App {
-    state: Option<State>,
+    engine: Option<engine::Engine>,
     last_frame_time: Instant,
 }
 
 impl App {
     pub fn new(_event_loop: &EventLoop<()>) -> Self {
         Self {
-            state: None,
+            engine: None,
             last_frame_time: Instant::now(),
         }
     }
@@ -27,11 +31,8 @@ impl ApplicationHandler for App {
 
         let window = Arc::new(event_loop.create_window(window_attributes).unwrap());
 
-        {
-            // If we are not on web we can use pollster to
-            // await the window creation
-            self.state = Some(pollster::block_on(State::new(window)).unwrap());
-        }
+        let engine = Some(pollster::block_on(engine::Engine::new(window.clone())).unwrap());
+        self.engine = engine;
     }
 
     fn window_event(
@@ -40,8 +41,8 @@ impl ApplicationHandler for App {
         window_id: winit::window::WindowId,
         event: winit::event::WindowEvent,
     ) {
-        let app_state = match &mut self.state {
-            Some(canvas) => canvas,
+        let app_state = match &mut self.engine {
+            Some(context) => context,
             None => return,
         };
         let now = Instant::now();
@@ -84,14 +85,12 @@ impl ApplicationHandler for App {
         event_loop: &ActiveEventLoop,
         device_id: winit::event::DeviceId,
         event: winit::event::DeviceEvent,
-    )
-    {
+    ) {
         match event {
-            DeviceEvent::MouseMotion{delta} => {
-                if let Some(state) = &mut self.state {
-                    state.handle_mouse(delta);
+            DeviceEvent::MouseMotion { delta } => {
+                if let Some(state) = &mut self.engine {
+                    state.handle_mouse_move(delta);
                 }
-
             }
             _ => {}
         }

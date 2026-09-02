@@ -10,7 +10,9 @@ pub mod model;
 pub mod playground;
 pub mod resources;
 pub mod state;
-pub mod texture;
+pub mod render;
+pub mod engine;
+pub mod voxel;
 
 const NUM_INSTANCE_PER_ROW: u32 = 10;
 
@@ -84,27 +86,6 @@ impl InstanceRaw {
     }
 }
 
-#[repr(C)]
-#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct CameraUniform {
-    view_position: [f32; 4],
-    view_proj: [[f32; 4]; 4],
-}
-
-impl CameraUniform {
-    fn new() -> Self {
-        use cgmath::SquareMatrix;
-        Self {
-            view_position: [0.0; 4],
-            view_proj: cgmath::Matrix4::identity().into(),
-        }
-    }
-
-    fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
-        self.view_position = camera.position.to_homogeneous().into();
-        self.view_proj = (projection.calc_matrix() * camera.cacl_matrix()).into();
-    }
-}
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]

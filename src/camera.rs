@@ -1,6 +1,8 @@
 use std::{f32::consts::FRAC_PI_2, time::Duration};
 
+use anyhow::Ok;
 use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, num_traits::real::Real, perspective};
+use wgpu::util::DeviceExt;
 use winit::{dpi::PhysicalPosition, event::*, keyboard::KeyCode};
 
 #[rustfmt::skip]
@@ -98,7 +100,7 @@ impl CameraController {
     }
 
     pub fn handle_key(&mut self, key: KeyCode, is_pressed: bool) -> bool {
-        let amount = if is_pressed {1.0} else {0.0};
+        let amount = if is_pressed { 1.0 } else { 0.0 };
 
         match key {
             KeyCode::KeyW => {
@@ -147,7 +149,8 @@ impl CameraController {
         // changes when zooming. I've added this to make it easier
         // to get closer to an object you want to focus on.
         let (pitch_sin, pitch_cos) = camera.pitch.0.sin_cos();
-        let scrollward = Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos  * yaw_sin).normalize();
+        let scrollward =
+            Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just
@@ -167,4 +170,103 @@ impl CameraController {
             camera.pitch = Rad(SAFE_FRAC_PI_2);
         }
     }
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Debug, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct CameraUniform {
+    view_position: [f32; 4],
+    view_proj: [[f32; 4]; 4],
+}
+
+impl CameraUniform {
+    fn new() -> Self {
+        use cgmath::SquareMatrix;
+        Self {
+            view_position: [0.0; 4],
+            view_proj: cgmath::Matrix4::identity().into(),
+        }
+    }
+
+    fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
+        self.view_position = camera.position.to_homogeneous().into();
+        self.view_proj = (projection.calc_matrix() * camera.cacl_matrix()).into();
+    }
+}
+
+pub struct CameraEngineResource {
+    pub camera: Camera,
+    pub projection: Projection,
+    pub camera_controller: CameraController,
+}
+
+impl CameraEngineResource {
+    pub fn new(config: CameraResourceConfig) -> anyhow::Result<Self> {
+        let camera = Camera::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
+        let projection =
+            Projection::new(config.width, config.height, cgmath::Deg(45.0), 0.1, 100.0);
+        let camera_controller = CameraController::new(4.0, 0.4);
+
+        Ok(Self {
+            camera,
+            projection,
+            camera_controller,
+        })
+    }
+}
+
+pub struct CameraGPUResource {
+    pub camera_uniform: CameraUniform,
+    pub camera_bind_group_layout: wgpu::BindGroupLayout,
+    pub camera_bind_group: wgpu::BindGroup,
+    pub camera_buffer: wgpu::Buffer,
+}
+
+impl CameraGPUResource {
+    pub fn new(device: &wgpu::Device) -> Self {
+        let camera_uniform = CameraUniform::new();
+        let camera_bind_group_layout =
+            device.create_bind_group_layout(&CameraGPUResource::desc_layout());
+
+        let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("camera buffer"),
+            contents: bytemuck::cast_slice(&[camera_uniform]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Camera bind group"),
+            layout: &camera_bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }],
+        });
+        Self {
+            camera_uniform,
+            camera_bind_group_layout,
+            camera_bind_group,
+            camera_buffer,
+        }
+    }
+
+    pub fn desc_layout() -> wgpu::BindGroupLayoutDescriptor<'static> {
+        wgpu::BindGroupLayoutDescriptor {
+            label: Some("Camera Bind group layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        }
+    }
+}
+
+pub struct CameraResourceConfig {
+    pub width: u32,
+    pub height: u32,
 }

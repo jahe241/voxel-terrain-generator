@@ -13,7 +13,7 @@ use crate::{
     CameraUniform, InstanceRaw, LightUniform, NUM_INSTANCE_PER_ROW,
     camera::{self, Camera, CameraController, Projection},
     model::{self, DrawLight, DrawModel, Model, Vertex},
-    resources, texture,
+    resources, render::texture,
 };
 
 use cgmath::prelude::*;
