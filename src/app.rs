@@ -2,13 +2,13 @@ use std::{sync::Arc, time::Instant};
 
 use winit::{
     application::ApplicationHandler,
-    event::{DeviceEvent, ElementState, Event, KeyEvent, WindowEvent},
+    event::{DeviceEvent, KeyEvent, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop},
     keyboard::PhysicalKey,
     window::Window,
 };
 
-use crate::{engine, render, state::State};
+use crate::engine;
 
 pub struct App {
     engine: Option<engine::Engine>,

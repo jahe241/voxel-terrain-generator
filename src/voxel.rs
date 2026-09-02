@@ -1,15 +1,22 @@
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
-pub struct Voxel {
+pub struct Vertex {
     pub position: [f32; 3],
-    pub color: [f32; 3],
     pub normal: [f32; 3],
+    pub color: [f32; 3],
 }
 
-impl Voxel {
+impl Vertex {
+    const fn new(p: [f32; 3], n: [f32; 3], color: [f32; 3]) -> Self {
+        Self {
+            position: p,
+            normal: n,
+            color,
+        }
+    }
     pub fn desc() -> wgpu::VertexBufferLayout<'static> {
         wgpu::VertexBufferLayout {
-            array_stride: std::mem::size_of::<Voxel>() as u64,
+            array_stride: std::mem::size_of::<Vertex>() as u64,
             step_mode: wgpu::VertexStepMode::Vertex,
             attributes: &[
                 wgpu::VertexAttribute {
@@ -31,3 +38,59 @@ impl Voxel {
         }
     }
 }
+
+#[rustfmt::skip]
+pub const VERTICES: &[Vertex] = &[
+    // +Z (front)
+    Vertex::new([-0.5, -0.5,  0.5], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5, -0.5,  0.5], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5,  0.5], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5,  0.5,  0.5], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+    // -Z (back)
+    Vertex::new([-0.5, -0.5, -0.5], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5,  0.5, -0.5], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5, -0.5], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5, -0.5, -0.5], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    // +X (right)
+    Vertex::new([ 0.5, -0.5,  0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5, -0.5, -0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5, -0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5,  0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    // -X (left)
+    Vertex::new([-0.5, -0.5, -0.5], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5, -0.5,  0.5], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5,  0.5,  0.5], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5,  0.5, -0.5], [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]),
+    // +Y (top)
+    Vertex::new([-0.5,  0.5, -0.5], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5,  0.5,  0.5], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5,  0.5], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5,  0.5, -0.5], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    // -Y (bottom)
+    Vertex::new([-0.5, -0.5, -0.5], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5, -0.5, -0.5], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([ 0.5, -0.5,  0.5], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),
+    Vertex::new([-0.5, -0.5,  0.5], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),
+];
+
+#[rustfmt::skip]
+pub const INDICES: &[u16] = &[
+    // +Z
+    0,  1,  2,    0,  2,  3,
+    // -Z
+    4,  5,  6,    4,  6,  7,
+    // +X
+    8,  9, 10,    8, 10, 11,
+    // -X
+    12, 13, 14,  12, 14, 15,
+    // +Y
+    16, 17, 18,  16, 18, 19,
+    // -Y
+    20, 21, 22,  20, 22, 23,
+];
+
+pub struct Voxel {
+    pub vertices: Vec<Vertex>,
+}
+
+impl Voxel {}

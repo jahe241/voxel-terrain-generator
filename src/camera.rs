@@ -180,7 +180,7 @@ pub struct CameraUniform {
 }
 
 impl CameraUniform {
-    fn new() -> Self {
+    pub fn new() -> Self {
         use cgmath::SquareMatrix;
         Self {
             view_position: [0.0; 4],
@@ -188,7 +188,7 @@ impl CameraUniform {
         }
     }
 
-    fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
+    pub fn update_view_proj(&mut self, camera: &Camera, projection: &Projection) {
         self.view_position = camera.position.to_homogeneous().into();
         self.view_proj = (projection.calc_matrix() * camera.cacl_matrix()).into();
     }
@@ -201,17 +201,16 @@ pub struct CameraEngineResource {
 }
 
 impl CameraEngineResource {
-    pub fn new(config: CameraResourceConfig) -> anyhow::Result<Self> {
+    pub fn new(width: u32, height: u32) -> Self {
         let camera = Camera::new((0.0, 5.0, 10.0), cgmath::Deg(-90.0), cgmath::Deg(-20.0));
-        let projection =
-            Projection::new(config.width, config.height, cgmath::Deg(45.0), 0.1, 100.0);
+        let projection = Projection::new(width, height, cgmath::Deg(45.0), 0.1, 100.0);
         let camera_controller = CameraController::new(4.0, 0.4);
 
-        Ok(Self {
+        Self {
             camera,
             projection,
             camera_controller,
-        })
+        }
     }
 }
 
@@ -264,9 +263,4 @@ impl CameraGPUResource {
             }],
         }
     }
-}
-
-pub struct CameraResourceConfig {
-    pub width: u32,
-    pub height: u32,
 }

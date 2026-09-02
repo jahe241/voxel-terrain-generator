@@ -1,12 +1,17 @@
+use wgpu::util::DeviceExt;
+
 use crate::{
-    camera::{self, Camera},
+    camera,
     render::{context, texture},
+    voxel::{self, INDICES, VERTICES},
 };
 
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
     depth_texture: texture::Texture,
     terrain_render_pipeline: wgpu::RenderPipeline,
+    vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -19,12 +24,30 @@ impl Renderer {
 
         let camera_res = camera::CameraGPUResource::new(&gpu_context.device);
 
+        let vertex_buffer =
+            gpu_context
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Vertex Buffer"),
+                    contents: bytemuck::cast_slice(VERTICES),
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+
+        let index_buffer =
+            gpu_context
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Index buffer"),
+                    contents: bytemuck::cast_slice(INDICES),
+                    usage: wgpu::BufferUsages::INDEX,
+                });
+
         let terrain_pipeline_layout =
             gpu_context
                 .device
                 .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("terrain pipeline layout"),
-                    bind_group_layouts: todo!(),
+                    bind_group_layouts: &[Some(&camera_res.camera_bind_group_layout)],
                     immediate_size: 0,
                 });
 
@@ -38,7 +61,7 @@ impl Renderer {
                 &terrain_pipeline_layout,
                 gpu_context.config.format,
                 Some(texture::Texture::DEPTH_FORMAT),
-                todo!(),
+                &[Some(voxel::Vertex::desc())],
                 shader,
             )
         };
@@ -47,11 +70,13 @@ impl Renderer {
             camera_res,
             depth_texture,
             terrain_render_pipeline,
+            vertex_buffer,
+            index_buffer,
         })
     }
 
     pub fn render(
-        &self,
+        &mut self,
         gpu_context: &context::GPUContext,
         camera: &camera::CameraEngineResource,
     ) -> anyhow::Result<()> {
@@ -76,6 +101,15 @@ impl Renderer {
                 anyhow::bail!("Lost device");
             }
         };
+
+        self.camera_res
+            .camera_uniform
+            .update_view_proj(&camera.camera, &camera.projection);
+        gpu_context.queue.write_buffer(
+            &self.camera_res.camera_buffer,
+            0,
+            bytemuck::cast_slice(&[self.camera_res.camera_uniform]),
+        );
 
         let view = output
             .texture
@@ -118,21 +152,11 @@ impl Renderer {
                 multiview_mask: None,
             });
 
-            render_pass.set_pipeline(&self.light_render_pipeline);
-            render_pass.draw_light_model(
-                &self.obj_model,
-                &self.camera_bind_group,
-                &self.light_bind_group,
-            );
-
-            render_pass.set_pipeline(&self.render_pipeline);
-            render_pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
-            render_pass.draw_model_instanced(
-                &self.obj_model,
-                0..self.instances.len() as u32,
-                &self.camera_bind_group,
-                &self.light_bind_group,
-            );
+            render_pass.set_pipeline(&self.terrain_render_pipeline);
+            render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
+            render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+            render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+            render_pass.draw_indexed(0..INDICES.len() as u32, 0, 0..1);
         }
 
         // submit will accept anything that implements IntoIter
@@ -195,5 +219,9 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         })
+    }
+
+    pub fn resize(&mut self, gpu_context: &context::GPUContext) {
+        self.depth_texture = texture::Texture::create_depth_texture(&gpu_context.device, &gpu_context.config, "Depth Texture");
     }
 }

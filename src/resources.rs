@@ -4,7 +4,7 @@ use wgpu::util::DeviceExt;
 
 use crate::{
     model::{self, Material},
-    texture,
+    render::texture,
 };
 
 pub async fn load_string(file_name: &str) -> anyhow::Result<String> {
