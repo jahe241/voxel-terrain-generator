@@ -74,7 +74,7 @@ pub const VERTICES: &[Vertex] = &[
 ];
 
 #[rustfmt::skip]
-pub const INDICES: &[u16] = &[
+pub const INDICES: &[u32] = &[
     // +Z
     0,  1,  2,    0,  2,  3,
     // -Z
@@ -95,9 +95,20 @@ pub struct WorldPosition {
     pub z: f32,
 }
 
+#[derive(Debug, Copy, Clone)]
 pub enum VoxelType {
     DIRT,
     AIR,
+}
+
+impl VoxelType {
+    pub fn is_solid(&self) -> bool {
+        if let VoxelType::AIR = self {
+            false
+        } else {
+            true
+        }
+    }
 }
 
 pub struct Voxel {
@@ -107,7 +118,10 @@ pub struct Voxel {
 
 impl Voxel {
     pub fn new(world_position: WorldPosition, voxel_type: VoxelType) -> Self {
-        Self { world_position, voxel_type }
+        Self {
+            world_position,
+            voxel_type,
+        }
     }
 
     pub fn calc_vertices(&self) -> Vec<Vertex> {

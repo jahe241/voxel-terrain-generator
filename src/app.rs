@@ -47,6 +47,7 @@ impl ApplicationHandler for App {
         };
         let now = Instant::now();
         let dt = now - self.last_frame_time;
+        println!("Frame Time: {}", dt.as_millis());
         self.last_frame_time = now;
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),

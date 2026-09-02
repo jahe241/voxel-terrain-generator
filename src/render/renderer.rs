@@ -4,15 +4,13 @@ use crate::{
     camera,
     render::{context, texture},
     voxel::{self},
-    world,
+    world::{self, mesher::ChunkMesh},
 };
 
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
     depth_texture: texture::Texture,
     terrain_render_pipeline: wgpu::RenderPipeline,
-    vertex_buffer: wgpu::Buffer,
-    index_buffer: wgpu::Buffer,
 }
 
 impl Renderer {
@@ -24,26 +22,6 @@ impl Renderer {
         );
 
         let camera_res = camera::CameraGPUResource::new(&gpu_context.device);
-
-        let scene = world::scene::Scene::default();
-
-        let vertex_buffer =
-            gpu_context
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("Vertex Buffer"),
-                    contents: bytemuck::cast_slice(&scene.get_vertices()),
-                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                });
-
-        let index_buffer =
-            gpu_context
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("Index buffer"),
-                    contents: bytemuck::cast_slice(&scene.get_indices()),
-                    usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                });
 
         let terrain_pipeline_layout =
             gpu_context
@@ -73,8 +51,6 @@ impl Renderer {
             camera_res,
             depth_texture,
             terrain_render_pipeline,
-            vertex_buffer,
-            index_buffer,
         })
     }
 
@@ -114,17 +90,6 @@ impl Renderer {
             0,
             bytemuck::cast_slice(&[self.camera_res.camera_uniform]),
         );
-
-        let scene_vertices = scene.get_vertices();
-        gpu_context.queue.write_buffer(
-            &self.vertex_buffer,
-            0,
-            bytemuck::cast_slice(&scene_vertices),
-        );
-        let scene_indices = scene.get_indices();
-        gpu_context
-            .queue
-            .write_buffer(&self.index_buffer, 0, bytemuck::cast_slice(&scene_indices));
 
         let view = output
             .texture
@@ -167,11 +132,39 @@ impl Renderer {
                 multiview_mask: None,
             });
 
+            let mut vertices_len = 0;
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
+            for chunk in scene.chunks.iter() {
+                let chunk_mesh = ChunkMesh::mesh_chunk(chunk);
+                vertices_len += chunk_mesh.vertices.len();
+                let vertex_buffer =
+                    gpu_context
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("chunk vertex buffer"),
+                            contents: bytemuck::cast_slice(&chunk_mesh.vertices),
+                            usage: wgpu::BufferUsages::VERTEX,
+                        });
+                let index_buffer =
+                    gpu_context
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("chunk index buffer"),
+                            contents: bytemuck::cast_slice(&chunk_mesh.indices),
+                            usage: wgpu::BufferUsages::INDEX,
+                        });
+                render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
+                render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                render_pass.draw_indexed(0..chunk_mesh.indices.len() as u32, 0, 0..1);
+            }
+            println!("Vertices: {}", vertices_len);
+            /*
+             *
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
             render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
             render_pass.draw_indexed(0..scene_indices.len() as u32, 0, 0..1);
+            */
         }
 
         // submit will accept anything that implements IntoIter
