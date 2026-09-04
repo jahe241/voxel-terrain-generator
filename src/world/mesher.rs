@@ -1,5 +1,5 @@
 use crate::{
-    voxel::{INDICES, VERTICES, Vertex, Voxel, VoxelFace, VoxelType, WorldPosition}, world::chunk::{CHUNK_SIZE, Chunk},
+    voxel::{INDICES, VERTICES, Vertex, Voxel, VoxelFace, WorldPosition}, world::chunk::{CHUNK_SIZE, Chunk},
 };
 
 pub struct ChunkMesh {

@@ -1,5 +1,4 @@
 use noise::NoiseFn;
-use wgpu::wgc::binding_model::CreateBindGroupLayoutError::ContainsBothBindingArrayAndUniformBuffer;
 
 use crate::{
     voxel::VoxelType,
