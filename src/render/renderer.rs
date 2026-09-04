@@ -141,7 +141,7 @@ impl Renderer {
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             for chunk in scene.chunks.iter() {
-                let chunk_mesh = ChunkMesh::mesh_chunk(chunk);
+                let chunk_mesh = ChunkMesh::mesh_chunk_face_culling(chunk);
                 vertices_len += chunk_mesh.vertices.len();
                 let vertex_buffer =
                     gpu_context

@@ -1,4 +1,7 @@
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use winit::{
     application::ApplicationHandler,
@@ -52,6 +55,14 @@ impl ApplicationHandler for App {
                 let now = Instant::now();
                 let dt = now - self.last_frame_time;
                 self.last_frame_time = now;
+
+                // Cap rendering at ~60 fps
+                let min_frame_time = 1f64 / 60f64;
+                let wait_time = min_frame_time - dt.as_secs_f64();
+                if wait_time > 0f64 {
+                    std::thread::sleep(Duration::from_secs_f64(wait_time));
+                }
+
                 app_state.update(dt);
                 let fps = 1000f64 / dt.as_millis() as f64;
                 println!("FPS: {}\tframe time: {}", fps, dt.as_secs_f64());

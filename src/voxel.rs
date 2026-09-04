@@ -1,3 +1,5 @@
+use wgpu::naga::proc::index;
+
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
@@ -95,6 +97,16 @@ pub struct WorldPosition {
     pub z: f32,
 }
 
+impl From<(f32, f32, f32)> for WorldPosition {
+    fn from(value: (f32, f32, f32)) -> Self {
+        Self {
+            x: value.0,
+            y: value.1,
+            z: value.2,
+        }
+    }
+}
+
 #[derive(Debug, Copy, Clone)]
 pub enum VoxelType {
     DIRT,
@@ -109,6 +121,15 @@ impl VoxelType {
             true
         }
     }
+}
+
+pub enum VoxelFace {
+    Up,
+    Down,
+    Left,
+    Right,
+    Front,
+    Back,
 }
 
 pub struct Voxel {
@@ -132,5 +153,43 @@ impl Voxel {
             vertex.position[2] = vertex.position[2] + self.world_position.z;
         }
         vertices
+    }
+
+    pub fn vertices_side(
+        face: VoxelFace,
+        world_position: &WorldPosition,
+        index_offset: u32,
+    ) -> (Vec<Vertex>, Vec<u32>) {
+        let mut vertices: Vec<Vertex>;
+        let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
+        match face {
+            VoxelFace::Up => {
+                vertices = Vec::from(&VERTICES[16..20]);
+            }
+            VoxelFace::Down => {
+                vertices = Vec::from(&VERTICES[20..]);
+            }
+            VoxelFace::Back => {
+                vertices = Vec::from(&VERTICES[4..8]);
+            }
+            VoxelFace::Front => {
+                vertices = Vec::from(&VERTICES[0..4]);
+            }
+            VoxelFace::Right => {
+                vertices = Vec::from(&VERTICES[8..12]);
+            }
+            VoxelFace::Left => {
+                vertices = Vec::from(&VERTICES[12..16]);
+            }
+        }
+        // Calculate world position for vertices
+        for vertex in vertices.iter_mut() {
+            vertex.position[0] = vertex.position[0] + world_position.x;
+            vertex.position[1] = vertex.position[1] + world_position.y;
+            vertex.position[2] = vertex.position[2] + world_position.z;
+        }
+        // Index offset so the right vertices are indexed
+        indices = indices.iter().map(|e| index_offset + e).collect();
+        (vertices, indices)
     }
 }
