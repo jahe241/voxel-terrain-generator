@@ -1,4 +1,4 @@
-use std::{f32::consts::FRAC_PI_2, path::Display, time::Duration};
+use std::{f32::consts::FRAC_PI_2, time::Duration};
 
 use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, perspective};
 use wgpu::util::DeviceExt;
@@ -159,7 +159,6 @@ impl CameraController {
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
         println!("Camera View Vector:{:?}", scrollward);
 
-
         camera.position = camera.position + (scrollward * self.scroll * dt * self.speed);
         self.scroll = 0.0;
 
@@ -213,8 +212,8 @@ pub struct CameraEngineResource {
 impl CameraEngineResource {
     pub fn new(width: u32, height: u32) -> Self {
         let camera = Camera::new((0.0, 0.0, 0.0), cgmath::Deg(0f32), cgmath::Deg(0f32));
-        let projection = Projection::new(width, height, cgmath::Deg(45.0), 0.1, 100.0);
-        let camera_controller = CameraController::new(4.0, 0.4);
+        let projection = Projection::new(width, height, cgmath::Deg(45.0), 0.1, 500.0);
+        let camera_controller = CameraController::new(20.0, 0.4);
 
         Self {
             camera,

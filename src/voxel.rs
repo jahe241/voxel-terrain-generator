@@ -1,5 +1,3 @@
-use wgpu::naga::proc::index;
-
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
@@ -91,34 +89,29 @@ pub const INDICES: &[u32] = &[
     20, 21, 22,  20, 22, 23,
 ];
 
-pub struct WorldPosition {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-}
-
-impl From<(f32, f32, f32)> for WorldPosition {
-    fn from(value: (f32, f32, f32)) -> Self {
-        Self {
-            x: value.0,
-            y: value.1,
-            z: value.2,
-        }
-    }
-}
+pub type WorldPosition = cgmath::Vector3<f32>;
 
 #[derive(Debug, Copy, Clone)]
 pub enum VoxelType {
-    DIRT,
-    AIR,
+    Dirt,
+    Air,
+    Stone
 }
 
 impl VoxelType {
     pub fn is_solid(&self) -> bool {
-        if let VoxelType::AIR = self {
+        if let VoxelType::Air = self {
             false
         } else {
             true
+        }
+    }
+
+    pub fn get_color(&self) -> [f32; 3] {
+        match self {
+            VoxelType::Air => [0f32, 0f32, 0f32],
+            VoxelType::Dirt => [0f32, 1f32, 0f32],
+            VoxelType::Stone => [0f32, 0f32, 1f32],
         }
     }
 }
@@ -190,6 +183,9 @@ impl Voxel {
         }
         // Index offset so the right vertices are indexed
         indices = indices.iter().map(|e| index_offset + e).collect();
+
+        // Color Faces
+
         (vertices, indices)
     }
 }

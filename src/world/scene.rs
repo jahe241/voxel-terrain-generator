@@ -1,7 +1,11 @@
-use crate::world::{terrain_builders::TerrainPerlinBuilder, chunk::Chunk};
+use crate::{
+    voxel::WorldPosition,
+    world::{chunk::Chunk, terrain_builders::TerrainPerlinBuilder},
+};
 
 pub struct Scene {
     pub chunks: Vec<Chunk>,
+    pub sun_position: WorldPosition,
 }
 
 impl Scene {
@@ -9,6 +13,7 @@ impl Scene {
         let chunk = Chunk::new_flat();
         Self {
             chunks: vec![chunk],
+            sun_position: (0f32, 0f32, 0f32).into(),
         }
     }
 }
@@ -24,6 +29,9 @@ impl Default for Scene {
                 chunks.push(chunk);
             }
         }
-        Self { chunks }
+        Self {
+            chunks,
+            sun_position: (0f32, 0f32, 0f32).into(),
+        }
     }
 }

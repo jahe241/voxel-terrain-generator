@@ -40,14 +40,14 @@ impl Chunk {
     }
 
     pub fn new_flat() -> Self {
-        let mut voxel = Box::new([VoxelType::AIR; CELL_COUNT as usize]);
+        let mut voxel = Box::new([VoxelType::Air; CELL_COUNT as usize]);
         for x in 0..CHUNK_SIZE {
             for y in 0..CHUNK_SIZE {
                 for z in 0..CHUNK_SIZE {
                     let idx = Chunk::idx(x, y, z);
                     let coord = Chunk::coord(idx);
                     if coord.1 < CHUNK_SIZE / 2 {
-                        voxel[idx as usize] = VoxelType::DIRT;
+                        voxel[idx as usize] = VoxelType::Dirt;
                     }
                 }
             }

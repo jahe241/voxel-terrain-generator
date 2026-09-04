@@ -1,7 +1,7 @@
 use wgpu::util::DeviceExt;
 
 use crate::{
-    camera,
+    camera, light,
     render::{context, texture},
     voxel::{self},
     world::{self, mesher::ChunkMesh},
@@ -9,6 +9,7 @@ use crate::{
 
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
+    light_res: light::LightGPUResource,
     depth_texture: texture::Texture,
     terrain_pipeline_layout: wgpu::PipelineLayout,
     terrain_render_pipeline: wgpu::RenderPipeline,
@@ -24,13 +25,17 @@ impl Renderer {
         );
 
         let camera_res = camera::CameraGPUResource::new(&gpu_context.device);
+        let light_res = light::LightGPUResource::new(&gpu_context.device);
 
         let terrain_pipeline_layout =
             gpu_context
                 .device
                 .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: Some("terrain pipeline layout"),
-                    bind_group_layouts: &[Some(&camera_res.camera_bind_group_layout)],
+                    bind_group_layouts: &[
+                        Some(&camera_res.camera_bind_group_layout),
+                        Some(&light_res.light_bind_group_layout),
+                    ],
                     immediate_size: 0,
                 });
 
@@ -52,6 +57,7 @@ impl Renderer {
 
         Ok(Self {
             camera_res,
+            light_res,
             depth_texture,
             terrain_pipeline_layout,
             terrain_render_pipeline,
@@ -140,6 +146,7 @@ impl Renderer {
             let mut vertices_len = 0;
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
+            render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
             for chunk in scene.chunks.iter() {
                 let chunk_mesh = ChunkMesh::mesh_chunk_face_culling(chunk);
                 vertices_len += chunk_mesh.vertices.len();
@@ -192,7 +199,7 @@ impl Renderer {
             Some(texture::Texture::DEPTH_FORMAT),
             &[Some(voxel::Vertex::desc())],
             shader,
-            self.line_mode
+            self.line_mode,
         )
     }
 
