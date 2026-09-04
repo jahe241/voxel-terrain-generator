@@ -13,6 +13,7 @@ pollster = "0.3"
 bytemuck = { version = "1.24", features = [ "derive" ] }
 cgmath = "0.18"
 tobj = { version = "3.2", default-features = false, features = ["async"]}
+noise = "0.9.0"
 
 [dependencies.image]
 version = "0.24"

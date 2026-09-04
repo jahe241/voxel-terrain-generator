@@ -43,43 +43,46 @@ impl ChunkMesh {
     pub fn mesh_chunk_face_culling(chunk: &Chunk) -> Self {
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut indices: Vec<u32> = Vec::new();
-        for x in 0..CHUNK_SIZE {
-            for y in 0..CHUNK_SIZE {
-                for z in 0..CHUNK_SIZE {
-                    let voxel_type = chunk.get(x, y, z);
+        for x_chunk in 0..CHUNK_SIZE {
+            for y_chunk in 0..CHUNK_SIZE {
+                for z_chunk in 0..CHUNK_SIZE {
+                    let voxel_type = chunk.get(x_chunk, y_chunk, z_chunk);
                     if voxel_type.is_solid() {
-                        let occupied_back = if z == 0 {
+                        let occupied_back = if z_chunk == 0 {
                             false
                         } else {
-                            chunk.get(x, y, z - 1).is_solid()
+                            chunk.get(x_chunk, y_chunk, z_chunk - 1).is_solid()
                         };
-                        let occupied_front = if z == CHUNK_SIZE -1 {
+                        let occupied_front = if z_chunk == CHUNK_SIZE -1 {
                             false
                         } else {
-                            chunk.get(x, y, z + 1).is_solid()
+                            chunk.get(x_chunk, y_chunk, z_chunk + 1).is_solid()
                         };
-                        let occupied_right = if x == CHUNK_SIZE - 1 {
+                        let occupied_right = if x_chunk == CHUNK_SIZE - 1 {
                             false
                         } else {
-                            chunk.get(x + 1, y, z).is_solid()
+                            chunk.get(x_chunk + 1, y_chunk, z_chunk).is_solid()
                         };
-                        let occupied_left = if x == 0 {
+                        let occupied_left = if x_chunk == 0 {
                             false
                         } else {
-                            chunk.get(x - 1, y, z).is_solid()
+                            chunk.get(x_chunk - 1, y_chunk, z_chunk).is_solid()
                         };
-                        let occupied_up = if y == CHUNK_SIZE - 1 {
+                        let occupied_up = if y_chunk == CHUNK_SIZE - 1 {
                             false
                         } else {
-                            chunk.get(x, y + 1, z).is_solid()
+                            chunk.get(x_chunk, y_chunk + 1, z_chunk).is_solid()
                         };
-                        let occupied_down = if y == 0 {
+                        let occupied_down = if y_chunk == 0 {
                             false
                         } else {
-                            chunk.get(x, y - 1, z).is_solid()
+                            chunk.get(x_chunk, y_chunk - 1, z_chunk).is_solid()
                         };
 
-                        let world_position: WorldPosition = (x as f32, y as f32, z as f32).into();
+                        let x_world = x_chunk as i32 + (chunk.coord[0] * CHUNK_SIZE as i32);
+                        let y_world = y_chunk as i32 + (chunk.coord[1] * CHUNK_SIZE as i32);
+                        let z_world = z_chunk as i32 + (chunk.coord[2] * CHUNK_SIZE as i32);
+                        let world_position: WorldPosition = (x_world as f32, y_world as f32, z_world as f32).into();
                         if !occupied_back {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
                                 VoxelFace::Back,

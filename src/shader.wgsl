@@ -7,8 +7,8 @@ var<uniform> camera: CameraUniform;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
-    @location(1) color: vec3<f32>,
-    @location(2) normal: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) color: vec3<f32>,
 };
 
 struct VertexOutput {
@@ -32,10 +32,11 @@ fn vs_main(
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
     let object_color = vec4<f32>(in.color, 1);
 
-    let ambient_strength = 0.5;
-    let ambient_color = vec3<f32>(0.5, 0.5, 0.5) * ambient_strength;
+    //let ambient_strength = 0.5;
+    //let ambient_color = vec3<f32>(0.5, 0.5, 0.5) * ambient_strength;
 
-    let result = object_color.xyz + ambient_color;
+    //let result = object_color.xyz; //+ ambient_color;
 
-    return vec4<f32>(result, object_color.a);
+    //return vec4<f32>(result, object_color.a);
+    return object_color;
 }

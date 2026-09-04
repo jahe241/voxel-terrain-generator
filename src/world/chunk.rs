@@ -11,6 +11,10 @@ pub struct Chunk {
 }
 
 impl Chunk {
+    pub fn new(voxel: Box<[VoxelType; CELL_COUNT as usize]>, coord: ChunkCoord) -> Self {
+        Self { voxel, coord }
+    }
+
     pub fn idx(x: u32, y: u32, z: u32) -> u32 {
         assert!(x <= CHUNK_SIZE && y <= CHUNK_SIZE && z <= CHUNK_SIZE);
 
