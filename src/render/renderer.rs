@@ -156,7 +156,7 @@ impl Renderer {
             for (coord, chunk) in scene.chunks.iter() {
                 // If the chunk does not have a mesh, we create it here
                 if !self.chunk_mesh_map.contains_key(coord) {
-                    let chunk_mesh = ChunkMesh::mesh_chunk_face_culling(chunk);
+                    let chunk_mesh = ChunkMesh::mesh_chunk_greedy(chunk);
                     let vertex_buffer =
                         gpu_context
                             .device
@@ -175,11 +175,7 @@ impl Renderer {
                             });
                     self.chunk_mesh_map.insert(
                         *coord,
-                        (
-                            vertex_buffer,
-                            index_buffer,
-                            chunk_mesh.indices.len() as u32,
-                        ),
+                        (vertex_buffer, index_buffer, chunk_mesh.indices.len() as u32),
                     );
                 }
                 // Safe to call unwrap, as at this point there should be a mesh for the chunk

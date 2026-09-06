@@ -95,7 +95,7 @@ pub type WorldPosition = cgmath::Vector3<f32>;
 pub enum VoxelType {
     Dirt,
     Air,
-    Stone
+    Stone,
 }
 
 impl VoxelType {
@@ -186,6 +186,61 @@ impl Voxel {
 
         // Color Faces
 
+        (vertices, indices)
+    }
+
+    pub fn vertices_side_sized(
+        face: VoxelFace,
+        world_position: &WorldPosition,
+        width: u32,
+        height: u32,
+        index_offset: u32,
+    ) -> (Vec<Vertex>, Vec<u32>) {
+        let mut vertices: Vec<Vertex>;
+        let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
+
+        match face {
+            VoxelFace::Up => {
+                vertices = Vec::from(&VERTICES[16..20]);
+            }
+            VoxelFace::Down => {
+                vertices = Vec::from(&VERTICES[20..]);
+            }
+            VoxelFace::Back => {
+                vertices = Vec::from(&VERTICES[4..8]);
+            }
+            VoxelFace::Front => {
+                vertices = Vec::from(&VERTICES[0..4]);
+            }
+            VoxelFace::Right => {
+                vertices = Vec::from(&VERTICES[8..12]);
+            }
+            VoxelFace::Left => {
+                vertices = Vec::from(&VERTICES[12..16]);
+            }
+        }
+
+        let (w_axis, h_axis) = match face {
+            VoxelFace::Front | VoxelFace::Back => (0usize, 1usize),
+            VoxelFace::Left | VoxelFace::Right => (1usize, 2usize),
+            VoxelFace::Up | VoxelFace::Down => (2usize, 0usize),
+        };
+
+        let (w, h) = (width as f32, height as f32);
+
+        for vertex in vertices.iter_mut() {
+            if vertex.position[w_axis] > 0.0 {
+                vertex.position[w_axis] = w - 0.5;
+            }
+            if vertex.position[h_axis] > 0.0 {
+                vertex.position[h_axis] = h - 0.5;
+            }
+            vertex.position[0] += world_position.x;
+            vertex.position[1] += world_position.y;
+            vertex.position[2] += world_position.z;
+        }
+
+        indices = indices.iter().map(|e| index_offset + e).collect();
         (vertices, indices)
     }
 }
