@@ -1,5 +1,6 @@
 use crate::{
-    voxel::{INDICES, VERTICES, Vertex, Voxel, VoxelFace, WorldPosition}, world::chunk::{CHUNK_SIZE, Chunk},
+    voxel::{INDICES, VERTICES, Vertex, Voxel, VoxelFace, WorldPosition},
+    world::chunk::{CHUNK_SIZE, Chunk},
 };
 
 pub struct ChunkMesh {
@@ -147,6 +148,106 @@ impl ChunkMesh {
                         vertices.extend(voxel_vertices);
                         indices.extend(voxel_indices);
                     }
+                }
+            }
+        }
+        ChunkMesh { vertices, indices }
+    }
+
+    pub fn mesh_chunk_binary_face_culling(chunk: &Chunk) -> Self {
+        let mut vertices: Vec<Vertex> = Vec::new();
+        let mut indices: Vec<u32> = Vec::new();
+
+        let mut x_mask = [[0u32; CHUNK_SIZE as usize]; CHUNK_SIZE as usize];
+        let mut y_mask = [[0u32; CHUNK_SIZE as usize]; CHUNK_SIZE as usize];
+        let mut z_mask = [[0u32; CHUNK_SIZE as usize]; CHUNK_SIZE as usize];
+
+        for z in 0..CHUNK_SIZE {
+            for y in 0..CHUNK_SIZE {
+                for x in 0..CHUNK_SIZE {
+                    if chunk.get(x, y, z).is_solid() {
+                        x_mask[z as usize][y as usize] |= 1 << x;
+                        y_mask[z as usize][x as usize] |= 1 << y;
+                        z_mask[y as usize][x as usize] |= 1 << z;
+                    }
+                }
+            }
+        }
+
+        let mut emit = |face: VoxelFace, x: u32, y: u32, z: u32| {
+            let voxel_type = chunk.get(x, y, z);
+            let world_position: WorldPosition = (
+                (x as i32 + chunk.coord[0] * CHUNK_SIZE as i32) as f32,
+                (y as i32 + chunk.coord[1] * CHUNK_SIZE as i32) as f32,
+                (z as i32 + chunk.coord[2] * CHUNK_SIZE as i32) as f32,
+            )
+                .into();
+
+            let (mut face_vertices, face_indices) =
+                Voxel::vertices_side(face, &world_position, vertices.len() as u32);
+            let voxel_color = voxel_type.get_color();
+
+            for v in face_vertices.iter_mut() {
+                v.color = voxel_color;
+            }
+
+            vertices.extend(face_vertices);
+            indices.extend(face_indices);
+        };
+
+        // Z faces: bit = z, row indexed by (y, x)
+        for y in 0..CHUNK_SIZE as usize {
+            for x in 0..CHUNK_SIZE as usize {
+                let m = z_mask[y][x];
+                let mut back = m & !(m << 1);
+                while back != 0 {
+                    let z = back.trailing_zeros();
+                    emit(VoxelFace::Back, x as u32, y as u32, z);
+                    back &= back - 1;
+                }
+                let mut front = m & !(m >> 1);
+                while front != 0 {
+                    let z = front.trailing_zeros();
+                    emit(VoxelFace::Front, x as u32, y as u32, z);
+                    front &= front - 1;
+                }
+            }
+        }
+
+        // Y faces: bit = y, row indexed by (z, x)
+        for z in 0..CHUNK_SIZE as usize {
+            for x in 0..CHUNK_SIZE as usize {
+                let m = y_mask[z][x];
+                let mut down = m & !(m << 1);
+                while down != 0 {
+                    let y = down.trailing_zeros();
+                    emit(VoxelFace::Down, x as u32, y, z as u32);
+                    down &= down - 1;
+                }
+                let mut up = m & !(m >> 1);
+                while up != 0 {
+                    let y = up.trailing_zeros();
+                    emit(VoxelFace::Up, x as u32, y, z as u32);
+                    up &= up - 1;
+                }
+            }
+        }
+
+        // X faces: bit = x, row indexed by (z, y)
+        for z in 0..CHUNK_SIZE as usize {
+            for y in 0..CHUNK_SIZE as usize {
+                let m = x_mask[z][y];
+                let mut left = m & !(m << 1);
+                while left != 0 {
+                    let x = left.trailing_zeros();
+                    emit(VoxelFace::Left, x, y as u32, z as u32);
+                    left &= left - 1;
+                }
+                let mut right = m & !(m >> 1);
+                while right != 0 {
+                    let x = right.trailing_zeros();
+                    emit(VoxelFace::Right, x, y as u32, z as u32);
+                    right &= right - 1;
                 }
             }
         }
