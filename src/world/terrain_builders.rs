@@ -21,10 +21,8 @@ impl TerrainPerlinBuilder {
 
                 let noise_value = noise_function.get([x_world as f64 * PERLIN_FREQUENCY, z_world as f64 * PERLIN_FREQUENCY]);
                 let noise_value = (noise_value + 1f64) * 0.5f64;
-                println!("noise value: {}", noise_value);
 
                 let height = (noise_value * CHUNK_SIZE as f64).round() as u32;
-                println!("heightmap height: {}", height);
                 for y_chunk in 0..CHUNK_SIZE {
                     let y_world = y_chunk as i32 + (chunk_coord[1] * CHUNK_SIZE as i32);
                     if y_world < 0 {

@@ -9,7 +9,8 @@ use crate::{
     world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
 
-pub type ChunkMeshMap = HashMap<ChunkCoord, ChunkMesh>;
+// Used for "saving" already meshed chunks  (vertex buffer, index buffer, vertices.len)
+pub type ChunkMeshMap = HashMap<ChunkCoord, (wgpu::Buffer, wgpu::Buffer, u32)>;
 
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
@@ -149,40 +150,45 @@ impl Renderer {
                 multiview_mask: None,
             });
 
-            let mut vertices_len = 0;
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
             for (coord, chunk) in scene.chunks.iter() {
                 // If the chunk does not have a mesh, we create it here
                 if !self.chunk_mesh_map.contains_key(coord) {
-                    self.chunk_mesh_map
-                        .insert(*coord, ChunkMesh::mesh_chunk_face_culling(chunk));
+                    let chunk_mesh = ChunkMesh::mesh_chunk_face_culling(chunk);
+                    let vertex_buffer =
+                        gpu_context
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("chunk vertex buffer"),
+                                contents: bytemuck::cast_slice(&chunk_mesh.vertices),
+                                usage: wgpu::BufferUsages::VERTEX,
+                            });
+                    let index_buffer =
+                        gpu_context
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("chunk index buffer"),
+                                contents: bytemuck::cast_slice(&chunk_mesh.indices),
+                                usage: wgpu::BufferUsages::INDEX,
+                            });
+                    self.chunk_mesh_map.insert(
+                        *coord,
+                        (
+                            vertex_buffer,
+                            index_buffer,
+                            chunk_mesh.indices.len() as u32,
+                        ),
+                    );
                 }
                 // Safe to call unwrap, as at this point there should be a mesh for the chunk
-                let chunk_mesh = self.chunk_mesh_map.get(coord).unwrap();
-                vertices_len += chunk_mesh.vertices.len();
-                let vertex_buffer =
-                    gpu_context
-                        .device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("chunk vertex buffer"),
-                            contents: bytemuck::cast_slice(&chunk_mesh.vertices),
-                            usage: wgpu::BufferUsages::VERTEX,
-                        });
-                let index_buffer =
-                    gpu_context
-                        .device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("chunk index buffer"),
-                            contents: bytemuck::cast_slice(&chunk_mesh.indices),
-                            usage: wgpu::BufferUsages::INDEX,
-                        });
+                let (vertex_buffer, index_buffer, indices_len) =
+                    self.chunk_mesh_map.get(coord).unwrap();
                 render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                render_pass.draw_indexed(0..chunk_mesh.indices.len() as u32, 0, 0..1);
+                render_pass.draw_indexed(0..*indices_len, 0, 0..1);
             }
-            println!("Vertices: {}", vertices_len);
             /*
              *
             render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));

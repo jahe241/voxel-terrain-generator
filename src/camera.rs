@@ -157,7 +157,6 @@ impl CameraController {
         let (pitch_sin, pitch_cos) = camera.pitch.0.sin_cos();
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
-        println!("Camera View Vector:{:?}", scrollward);
 
         camera.position = camera.position + (scrollward * self.scroll * dt * self.speed);
         self.scroll = 0.0;

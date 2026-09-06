@@ -65,7 +65,6 @@ impl ApplicationHandler for App {
 
                 app_state.update(dt);
                 let fps = 1000f64 / dt.as_millis() as f64;
-                println!("FPS: {}\tframe time: {}", fps, dt.as_secs_f64());
                 match app_state.render() {
                     Ok(_) => {}
                     Err(e) => {

@@ -44,8 +44,8 @@ impl Default for Scene {
         let mut chunks = ChunkMap::new();
         let perlin_function = noise::Perlin::new(420);
 
-        for x in -2..2 {
-            for z in -2..2 {
+        for x in -10..10 {
+            for z in -10..10 {
                 let chunk = TerrainPerlinBuilder::build_chunk(perlin_function, [x, 0, z]);
                 chunks.insert((x, 0, z).into(), chunk);
             }
