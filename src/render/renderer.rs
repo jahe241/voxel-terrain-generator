@@ -9,7 +9,7 @@ use crate::{
     world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
 
-// Used for "saving" already meshed chunks  (vertex buffer, index buffer, vertices.len)
+// Used for "saving" already meshed chunks  (vertex buffer, index buffer, indices.len)
 pub type ChunkMeshMap = HashMap<ChunkCoord, (wgpu::Buffer, wgpu::Buffer, u32)>;
 
 pub struct Renderer {
