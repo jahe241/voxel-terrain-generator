@@ -1,11 +1,15 @@
+use std::collections::HashMap;
+
 use wgpu::util::DeviceExt;
 
 use crate::{
     camera, light,
     render::{context, texture},
     voxel::{self},
-    world::{self, mesher::ChunkMesh},
+    world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
+
+pub type ChunkMeshMap = HashMap<ChunkCoord, ChunkMesh>;
 
 pub struct Renderer {
     camera_res: camera::CameraGPUResource,
@@ -14,6 +18,7 @@ pub struct Renderer {
     terrain_pipeline_layout: wgpu::PipelineLayout,
     terrain_render_pipeline: wgpu::RenderPipeline,
     line_mode: bool,
+    chunk_mesh_map: ChunkMeshMap,
 }
 
 impl Renderer {
@@ -62,6 +67,7 @@ impl Renderer {
             terrain_pipeline_layout,
             terrain_render_pipeline,
             line_mode: false,
+            chunk_mesh_map: ChunkMeshMap::new(),
         })
     }
 
@@ -147,8 +153,14 @@ impl Renderer {
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
-            for chunk in scene.chunks.iter() {
-                let chunk_mesh = ChunkMesh::mesh_chunk_face_culling(chunk);
+            for (coord, chunk) in scene.chunks.iter() {
+                // If the chunk does not have a mesh, we create it here
+                if !self.chunk_mesh_map.contains_key(coord) {
+                    self.chunk_mesh_map
+                        .insert(*coord, ChunkMesh::mesh_chunk_face_culling(chunk));
+                }
+                // Safe to call unwrap, as at this point there should be a mesh for the chunk
+                let chunk_mesh = self.chunk_mesh_map.get(coord).unwrap();
                 vertices_len += chunk_mesh.vertices.len();
                 let vertex_buffer =
                     gpu_context

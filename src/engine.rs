@@ -49,7 +49,8 @@ impl Engine {
             return Ok(());
         }
 
-        self.renderer.render(&self.gpu_context, &self.camera, &self.scene)?;
+        self.renderer
+            .render(&self.gpu_context, &self.camera, &mut self.scene)?;
         Ok(())
     }
 
