@@ -1,5 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
+use std::sync::mpsc;
+
 use anyhow::Ok;
 use winit::{
     event::{MouseButton, MouseScrollDelta},
@@ -17,12 +19,20 @@ use crate::{
     },
 };
 
+pub const THREAD_COUNT: usize = 10;
+
 pub struct Engine {
     pub gpu_context: context::GPUContext,
     pub renderer: renderer::Renderer,
     pub camera_res: camera::CameraEngineResource,
     pub mouse_pressed: bool,
     pub world: World,
+
+    thread_pool: threadpool::ThreadPool,
+    mesh_channel: (
+        mpsc::Sender<(ChunkCoord, ChunkMesh)>,
+        mpsc::Receiver<(ChunkCoord, ChunkMesh)>,
+    ),
 }
 
 impl Engine {
@@ -37,6 +47,8 @@ impl Engine {
             camera_res: camera,
             mouse_pressed: false,
             world: World::default(),
+            thread_pool: threadpool::ThreadPool::new(THREAD_COUNT),
+            mesh_channel: mpsc::channel(),
         })
     }
 
@@ -45,14 +57,28 @@ impl Engine {
             .camera_controller
             .update_camera(&mut self.camera_res.camera, delta);
 
-        self.world.update(&self.camera_res.camera);
+        self.world.update(&self.camera_res.camera, &self.thread_pool);
+        let chunks_to_unload = self.world.unload_chunks(&self.camera_res.camera);
+        self.renderer.unload_chunks(&chunks_to_unload);
 
         let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
-        // Mesh the chunks
+        // Start meshing threads
         for (coord, chunk) in self.world.get_to_be_meshed_chunks().iter() {
-            let chunk_mesh = ChunkMesh::mesh_chunk_greedy(chunk);
-            self.world.chunks.insert(*coord, ChunkState::Meshed);
-            chunk_meshs.push((*coord, chunk_mesh));
+            let sender_clone = self.mesh_channel.0.clone();
+            let coord_clone = *coord;
+            let chunk_clone = chunk.clone();
+            self.thread_pool.execute(move || {
+                let chunk_mesh = ChunkMesh::mesh_chunk_greedy(&chunk_clone);
+                if let Err(e) = sender_clone.send((coord_clone, chunk_mesh)) {
+                    println!("Error in meshing thread: {}", e);
+                }
+            });
+            self.world.set_chunks_to_meshing(&[*coord]);
+        }
+        // Collect result of the meshing threads
+        for (coord, chunk_mesh) in self.mesh_channel.1.try_iter() {
+            self.world.chunks.insert(coord, ChunkState::Meshed);
+            chunk_meshs.push((coord, chunk_mesh));
         }
         // Upload meshed chunks to renderer
         self.renderer

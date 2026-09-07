@@ -1,8 +1,9 @@
 use std::collections::HashMap;
+use std::sync::mpsc;
 
-use noise::{NoiseFn, Perlin};
+use noise::Perlin;
 
-pub const CHUNK_VIEW_DISTANCE: i32 = 10;
+pub const CHUNK_VIEW_DISTANCE: i32 = 20;
 
 use crate::{
     camera::Camera,
@@ -13,9 +14,12 @@ use crate::{
     },
 };
 
+#[derive(Clone, Debug)]
 pub enum ChunkState {
     Requested,
+    Generating,
     Generated(Chunk),
+    Meshing,
     Meshed,
 }
 
@@ -25,6 +29,10 @@ pub struct World {
     pub chunks: ChunkMap,
     pub sun_position: WorldPosition,
     pub noise_fn: noise::Perlin,
+    generating_channel: (
+        mpsc::Sender<(ChunkCoord, Chunk)>,
+        mpsc::Receiver<(ChunkCoord, Chunk)>,
+    ),
 }
 
 impl World {
@@ -37,6 +45,7 @@ impl World {
             chunks: chunk_map,
             sun_position: (0f32, 0f32, 0f32).into(),
             noise_fn,
+            generating_channel: mpsc::channel(),
         }
     }
 
@@ -83,6 +92,18 @@ impl World {
         ret
     }
 
+    pub fn set_chunks_to_meshing(&mut self, coords: &[ChunkCoord]) {
+        for coord in coords {
+            self.chunks.insert(*coord, ChunkState::Meshing);
+        }
+    }
+
+    pub fn set_chunks_to_generating(&mut self, coords: &[ChunkCoord]) {
+        for coord in coords {
+            self.chunks.insert(*coord, ChunkState::Generating);
+        }
+    }
+
     pub fn update_requested_chunks(&mut self, camera: &Camera) {
         let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
@@ -103,36 +124,72 @@ impl World {
         }
     }
 
-    pub fn generate_requested_chunks(&mut self) {
+    pub fn generate_requested_chunks(&mut self, thread_pool: &threadpool::ThreadPool) {
+        let noise_clone = self.noise_fn.clone();
         for (coord, chunk_state) in self.chunks.iter_mut() {
             if let ChunkState::Requested = chunk_state {
-                let chunk = TerrainPerlinBuilder::build_chunk(self.noise_fn, *coord);
-                *chunk_state = ChunkState::Generated(chunk);
+                let coord_clone = coord.clone();
+                let sender_clone = self.generating_channel.0.clone();
+                thread_pool.execute(move || {
+                    let chunk = TerrainPerlinBuilder::build_chunk(noise_clone, coord_clone);
+                    sender_clone.send((coord_clone, chunk));
+                });
+                *chunk_state = ChunkState::Generating;
             }
+        }
+        for (coord, chunk) in self.generating_channel.1.try_iter() {
+            self.chunks.insert(coord, ChunkState::Generated(chunk));
         }
     }
 
-    pub fn update(&mut self, camera: &Camera) {
+    pub fn unload_chunks(&mut self, camera: &Camera) -> Vec<ChunkCoord> {
+        let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
+            (camera.position.x, camera.position.y, camera.position.z).into(),
+        );
+        let mut coords_to_remove: Vec<ChunkCoord> = Vec::new();
+        for (coord, _) in self.chunks.iter() {
+            let distance_vec = [
+                camera_chunk_coord[0] - coord[0],
+                camera_chunk_coord[1] - coord[1],
+                camera_chunk_coord[2] - coord[2],
+            ];
+            if distance_vec[0] > CHUNK_VIEW_DISTANCE + 1
+                || distance_vec[1] > CHUNK_VIEW_DISTANCE + 1
+                || distance_vec[2] > CHUNK_VIEW_DISTANCE + 1
+            {
+                coords_to_remove.push(*coord);
+            }
+        }
+        for coord in coords_to_remove.iter() {
+            self.chunks.remove(coord);
+        }
+        coords_to_remove
+    }
+
+    pub fn update(&mut self, camera: &Camera, thread_pool: &threadpool::ThreadPool) {
         self.update_requested_chunks(camera);
-        self.generate_requested_chunks();
+        self.generate_requested_chunks(thread_pool);
     }
 }
 
 impl Default for World {
     fn default() -> Self {
-        let mut chunks = ChunkMap::new();
+        let chunks = ChunkMap::new();
         let perlin_function = noise::Perlin::new(420);
 
-        for x in -10..10 {
-            for z in -10..10 {
+        /*
+        for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
+            for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
                 let chunk = TerrainPerlinBuilder::build_chunk(perlin_function, [x, 0, z]);
                 chunks.insert((x, 0, z).into(), ChunkState::Generated(chunk));
             }
         }
+        */
         Self {
             chunks,
             sun_position: (0f32, 0f32, 0f32).into(),
             noise_fn: perlin_function,
+            generating_channel: mpsc::channel(),
         }
     }
 }

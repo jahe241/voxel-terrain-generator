@@ -75,6 +75,12 @@ impl Renderer {
         })
     }
 
+    pub fn unload_chunks(&mut self, chunks_to_remove: &[ChunkCoord]) {
+        for coord in chunks_to_remove.iter() {
+            self.chunk_mesh_map.remove(coord);
+        }
+    }
+
     pub fn take_meshed_chunks(
         &mut self,
         meshes: Vec<(ChunkCoord, ChunkMesh)>,
@@ -109,7 +115,7 @@ impl Renderer {
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("vertex buffer"),
                             contents: bytemuck::cast_slice(&mesh.1.vertices),
-                            usage: wgpu::BufferUsages::VERTEX,
+                            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                         });
                 let index_buffer =
                     gpu_context
@@ -117,7 +123,7 @@ impl Renderer {
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("index buffer"),
                             contents: bytemuck::cast_slice(&mesh.1.indices),
-                            usage: wgpu::BufferUsages::INDEX,
+                            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
                         });
                 let index_len = mesh.1.indices.len() as u32;
                 self.chunk_mesh_map
