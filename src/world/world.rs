@@ -112,8 +112,8 @@ impl World {
         let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
         );
-        for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
-            for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
+        for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
+            for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
                 for y in CHUNK_Y_MIN..CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
                     if !self.chunks.contains_key(&chunk_coord) {
@@ -129,7 +129,9 @@ impl World {
         thread_pool: &threadpool::ThreadPool,
         camera: &Camera,
     ) {
-        let camera_position = camera.position;
+        let camera_position = World::get_chunk_coord_from_world_coord(
+            (camera.position.x, camera.position.y, camera.position.z).into(),
+        );
         let noise_clone = self.noise_fn.clone();
         let mut requested: Vec<ChunkCoord> = self
             .chunks
@@ -138,10 +140,7 @@ impl World {
             .map(|e| *e.0)
             .collect();
         requested.sort_by_key(|e| {
-            let d = [
-                camera_position.x.floor() as i32 - e[0],
-                camera_position.z.floor() as i32 - e[2],
-            ];
+            let d = [camera_position[0] - e[0], camera_position[1] - e[2]];
             d[0] * d[0] + d[1] * d[1]
         });
         for coord in requested.into_iter().take(GENERATION_BUDGET) {
@@ -170,8 +169,8 @@ impl World {
                 (camera_chunk_coord[1] - coord[1]).abs(),
                 (camera_chunk_coord[2] - coord[2]).abs(),
             ];
-            if distance_vec[0] > CHUNK_VIEW_DISTANCE + 1
-                || distance_vec[2] > CHUNK_VIEW_DISTANCE + 1
+            if distance_vec[0] > CHUNK_VIEW_DISTANCE + 2
+                || distance_vec[2] > CHUNK_VIEW_DISTANCE + 2
             {
                 coords_to_remove.push(*coord);
             }
