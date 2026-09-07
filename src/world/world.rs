@@ -4,6 +4,10 @@ use std::sync::mpsc;
 use noise::Perlin;
 
 pub const CHUNK_VIEW_DISTANCE: i32 = 20;
+pub const CHUNK_Y_MAX: i32 = 5;
+pub const CHUNK_Y_MIN: i32 = -5;
+
+pub const GENERATION_BUDGET: usize = 32;
 
 use crate::{
     camera::Camera,
@@ -50,9 +54,9 @@ impl World {
     }
 
     pub fn get_chunk_coord_from_world_coord(world_position: WorldPosition) -> ChunkCoord {
-        let chunk_x = (world_position.x / CHUNK_SIZE as f32).round() as i32;
-        let chunk_y = (world_position.y / CHUNK_SIZE as f32).round() as i32;
-        let chunk_z = (world_position.z / CHUNK_SIZE as f32).round() as i32;
+        let chunk_x = (world_position.x / CHUNK_SIZE as f32).floor() as i32;
+        let chunk_y = (world_position.y / CHUNK_SIZE as f32).floor() as i32;
+        let chunk_z = (world_position.z / CHUNK_SIZE as f32).floor() as i32;
         [chunk_x, chunk_y, chunk_z]
     }
 
@@ -110,10 +114,10 @@ impl World {
         );
         for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
-                for y in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
+                for y in CHUNK_Y_MIN..CHUNK_Y_MAX {
                     let chunk_coord = [
                         camera_chunk_coord[0] + x,
-                        camera_chunk_coord[1] + y,
+                        y,
                         camera_chunk_coord[2] + z,
                     ];
                     if !self.chunks.contains_key(&chunk_coord) {
@@ -127,6 +131,8 @@ impl World {
     pub fn generate_requested_chunks(&mut self, thread_pool: &threadpool::ThreadPool) {
         let noise_clone = self.noise_fn.clone();
         for (coord, chunk_state) in self.chunks.iter_mut() {
+
+
             if let ChunkState::Requested = chunk_state {
                 let coord_clone = coord.clone();
                 let sender_clone = self.generating_channel.0.clone();
@@ -149,12 +155,11 @@ impl World {
         let mut coords_to_remove: Vec<ChunkCoord> = Vec::new();
         for (coord, _) in self.chunks.iter() {
             let distance_vec = [
-                camera_chunk_coord[0] - coord[0],
-                camera_chunk_coord[1] - coord[1],
-                camera_chunk_coord[2] - coord[2],
+                (camera_chunk_coord[0] - coord[0]).abs(),
+                (camera_chunk_coord[1] - coord[1]).abs(),
+                (camera_chunk_coord[2] - coord[2]).abs(),
             ];
             if distance_vec[0] > CHUNK_VIEW_DISTANCE + 1
-                || distance_vec[1] > CHUNK_VIEW_DISTANCE + 1
                 || distance_vec[2] > CHUNK_VIEW_DISTANCE + 1
             {
                 coords_to_remove.push(*coord);

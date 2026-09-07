@@ -91,44 +91,25 @@ impl Renderer {
             if mesh.1.vertices.len() <= 0 {
                 continue;
             }
-            if let Some((vertex_buffer, index_buffer, _)) = self.chunk_mesh_map.remove(&mesh.0) {
-                gpu_context.queue.write_buffer(
-                    &vertex_buffer,
-                    0,
-                    bytemuck::cast_slice(&mesh.1.vertices),
-                );
-                gpu_context.queue.write_buffer(
-                    &index_buffer,
-                    0,
-                    bytemuck::cast_slice(&mesh.1.indices),
-                );
-                self.chunk_mesh_map.insert(
-                    mesh.0,
-                    (vertex_buffer, index_buffer, mesh.1.indices.len() as u32),
-                );
-            }
-            // If the map didnt contain the key, then new gpu buffers have to be created
-            else {
-                let vertex_buffer =
-                    gpu_context
-                        .device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("vertex buffer"),
-                            contents: bytemuck::cast_slice(&mesh.1.vertices),
-                            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                        });
-                let index_buffer =
-                    gpu_context
-                        .device
-                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                            label: Some("index buffer"),
-                            contents: bytemuck::cast_slice(&mesh.1.indices),
-                            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
-                        });
-                let index_len = mesh.1.indices.len() as u32;
-                self.chunk_mesh_map
-                    .insert(mesh.0, (vertex_buffer, index_buffer, index_len));
-            }
+            let vertex_buffer =
+                gpu_context
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("vertex buffer"),
+                        contents: bytemuck::cast_slice(&mesh.1.vertices),
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    });
+            let index_buffer =
+                gpu_context
+                    .device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("index buffer"),
+                        contents: bytemuck::cast_slice(&mesh.1.indices),
+                        usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                    });
+            let index_len = mesh.1.indices.len() as u32;
+            self.chunk_mesh_map
+                .insert(mesh.0, (vertex_buffer, index_buffer, index_len));
         }
     }
 
