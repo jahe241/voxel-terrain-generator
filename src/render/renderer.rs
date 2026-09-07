@@ -98,7 +98,7 @@ impl Renderer {
                 );
                 self.chunk_mesh_map.insert(
                     mesh.0,
-                    (vertex_buffer, index_buffer, mesh.1.vertices.len() as u32),
+                    (vertex_buffer, index_buffer, mesh.1.indices.len() as u32),
                 );
             }
             // If the map didnt contain the key, then new gpu buffers have to be created
@@ -212,12 +212,6 @@ impl Renderer {
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 render_pass.draw_indexed(0..*indices_len, 0, 0..1);
             }
-            /*
-             *
-            render_pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            render_pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-            render_pass.draw_indexed(0..scene_indices.len() as u32, 0, 0..1);
-            */
         }
 
         // submit will accept anything that implements IntoIter
