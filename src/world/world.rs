@@ -140,7 +140,7 @@ impl World {
             .map(|e| *e.0)
             .collect();
         requested.sort_by_key(|e| {
-            let d = [camera_position[0] - e[0], camera_position[1] - e[2]];
+            let d = [camera_position[0] - e[0], camera_position[2] - e[2]];
             d[0] * d[0] + d[1] * d[1]
         });
         for coord in requested.into_iter().take(GENERATION_BUDGET) {
