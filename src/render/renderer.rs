@@ -4,7 +4,10 @@ use wgpu::util::DeviceExt;
 
 use crate::{
     camera, light,
-    render::{context, texture},
+    render::{
+        context::{self, GPUContext},
+        texture,
+    },
     voxel::{self},
     world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
@@ -72,11 +75,62 @@ impl Renderer {
         })
     }
 
+    pub fn take_meshed_chunks(
+        &mut self,
+        meshes: Vec<(ChunkCoord, ChunkMesh)>,
+        gpu_context: &GPUContext,
+    ) {
+        for mesh in meshes.iter() {
+            // If the map contains the key, then  the chunk will be remeshed and no new buffer is created
+            if mesh.1.vertices.len() <= 0 {
+                continue;
+            }
+            if let Some((vertex_buffer, index_buffer, _)) = self.chunk_mesh_map.remove(&mesh.0) {
+                gpu_context.queue.write_buffer(
+                    &vertex_buffer,
+                    0,
+                    bytemuck::cast_slice(&mesh.1.vertices),
+                );
+                gpu_context.queue.write_buffer(
+                    &index_buffer,
+                    0,
+                    bytemuck::cast_slice(&mesh.1.indices),
+                );
+                self.chunk_mesh_map.insert(
+                    mesh.0,
+                    (vertex_buffer, index_buffer, mesh.1.vertices.len() as u32),
+                );
+            }
+            // If the map didnt contain the key, then new gpu buffers have to be created
+            else {
+                let vertex_buffer =
+                    gpu_context
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("vertex buffer"),
+                            contents: bytemuck::cast_slice(&mesh.1.vertices),
+                            usage: wgpu::BufferUsages::VERTEX,
+                        });
+                let index_buffer =
+                    gpu_context
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("index buffer"),
+                            contents: bytemuck::cast_slice(&mesh.1.indices),
+                            usage: wgpu::BufferUsages::INDEX,
+                        });
+                let index_len = mesh.1.indices.len() as u32;
+                self.chunk_mesh_map
+                    .insert(mesh.0, (vertex_buffer, index_buffer, index_len));
+            }
+        }
+    }
+
     pub fn render(
         &mut self,
         gpu_context: &context::GPUContext,
         camera: &camera::CameraEngineResource,
-        scene: &world::scene::Scene,
+        world: &world::world::World,
     ) -> anyhow::Result<()> {
         let output = match gpu_context.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
@@ -153,34 +207,7 @@ impl Renderer {
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
-            for (coord, chunk) in scene.chunks.iter() {
-                // If the chunk does not have a mesh, we create it here
-                if !self.chunk_mesh_map.contains_key(coord) {
-                    let chunk_mesh = ChunkMesh::mesh_chunk_greedy(chunk);
-                    let vertex_buffer =
-                        gpu_context
-                            .device
-                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                                label: Some("chunk vertex buffer"),
-                                contents: bytemuck::cast_slice(&chunk_mesh.vertices),
-                                usage: wgpu::BufferUsages::VERTEX,
-                            });
-                    let index_buffer =
-                        gpu_context
-                            .device
-                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                                label: Some("chunk index buffer"),
-                                contents: bytemuck::cast_slice(&chunk_mesh.indices),
-                                usage: wgpu::BufferUsages::INDEX,
-                            });
-                    self.chunk_mesh_map.insert(
-                        *coord,
-                        (vertex_buffer, index_buffer, chunk_mesh.indices.len() as u32),
-                    );
-                }
-                // Safe to call unwrap, as at this point there should be a mesh for the chunk
-                let (vertex_buffer, index_buffer, indices_len) =
-                    self.chunk_mesh_map.get(coord).unwrap();
+            for (_, (vertex_buffer, index_buffer, indices_len)) in self.chunk_mesh_map.iter() {
                 render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 render_pass.draw_indexed(0..*indices_len, 0, 0..1);

@@ -10,15 +10,19 @@ use winit::{
 use crate::{
     camera::{self, CameraEngineResource},
     render::{context, renderer},
-    world::scene::Scene,
+    world::{
+        chunk::ChunkCoord,
+        mesher::ChunkMesh,
+        world::{ChunkState, World},
+    },
 };
 
 pub struct Engine {
     pub gpu_context: context::GPUContext,
     pub renderer: renderer::Renderer,
-    pub camera: camera::CameraEngineResource,
+    pub camera_res: camera::CameraEngineResource,
     pub mouse_pressed: bool,
-    pub scene: Scene,
+    pub world: World,
 }
 
 impl Engine {
@@ -30,16 +34,29 @@ impl Engine {
         Ok(Self {
             gpu_context,
             renderer,
-            camera,
+            camera_res: camera,
             mouse_pressed: false,
-            scene: Scene::default(),
+            world: World::default(),
         })
     }
 
     pub fn update(&mut self, delta: Duration) {
-        self.camera
+        self.camera_res
             .camera_controller
-            .update_camera(&mut self.camera.camera, delta);
+            .update_camera(&mut self.camera_res.camera, delta);
+
+        self.world.update(&self.camera_res.camera);
+
+        let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
+        // Mesh the chunks
+        for (coord, chunk) in self.world.get_to_be_meshed_chunks().iter() {
+            let chunk_mesh = ChunkMesh::mesh_chunk_greedy(chunk);
+            self.world.chunks.insert(*coord, ChunkState::Meshed);
+            chunk_meshs.push((*coord, chunk_mesh));
+        }
+        // Upload meshed chunks to renderer
+        self.renderer
+            .take_meshed_chunks(chunk_meshs, &self.gpu_context);
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
@@ -50,13 +67,13 @@ impl Engine {
         }
 
         self.renderer
-            .render(&self.gpu_context, &self.camera, &mut self.scene)?;
+            .render(&self.gpu_context, &self.camera_res, &self.world)?;
         Ok(())
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
         self.gpu_context.resize(width, height);
-        self.camera.projection.resize(width, height);
+        self.camera_res.projection.resize(width, height);
         self.renderer.resize(&self.gpu_context);
     }
 
@@ -67,13 +84,17 @@ impl Engine {
                 self.renderer.switch_line_pipeline(&self.gpu_context);
             }
             _ => {
-                self.camera.camera_controller.handle_key(code, is_pressed);
+                self.camera_res
+                    .camera_controller
+                    .handle_key(code, is_pressed);
             }
         }
     }
 
     pub fn handle_mouse_scroll(&mut self, delta: MouseScrollDelta) {
-        self.camera.camera_controller.handle_mouse_scroll(&delta);
+        self.camera_res
+            .camera_controller
+            .handle_mouse_scroll(&delta);
     }
 
     pub fn handle_mouse_click(&mut self, button: &MouseButton, is_pressed: bool) {
@@ -88,6 +109,8 @@ impl Engine {
         if !self.mouse_pressed {
             return;
         }
-        self.camera.camera_controller.handle_mouse(delta.0, delta.1);
+        self.camera_res
+            .camera_controller
+            .handle_mouse(delta.0, delta.1);
     }
 }
