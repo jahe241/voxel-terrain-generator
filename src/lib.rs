@@ -10,6 +10,7 @@ pub mod render;
 pub mod voxel;
 pub mod world;
 pub mod light;
+pub mod ui;
 
 
 pub fn run() -> anyhow::Result<()> {

@@ -16,6 +16,10 @@ tobj = { version = "3.2", default-features = false, features = ["async"]}
 noise = "0.9.0"
 threadpool = "1.8.1"
 
+egui-wgpu = "0.36"
+egui-winit = "0.36"
+egui = "0.36"
+
 [dependencies.image]
 version = "0.24"
 default-features = false

@@ -9,6 +9,8 @@ use winit::{
     keyboard::KeyCode,
 };
 
+use crate::render::texture;
+use crate::ui;
 use crate::world::chunk::Chunk;
 use crate::{
     camera::{self, CameraEngineResource},
@@ -29,6 +31,8 @@ pub struct Engine {
     pub mouse_pressed: bool,
     pub world: World,
 
+    dev_ui: ui::DevUI,
+
     thread_pool: threadpool::ThreadPool,
     mesh_channel: (
         mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
@@ -38,9 +42,14 @@ pub struct Engine {
 
 impl Engine {
     pub async fn new(window: Arc<winit::window::Window>) -> anyhow::Result<Self> {
-        let gpu_context = pollster::block_on(context::GPUContext::new(window))?;
+        let gpu_context = pollster::block_on(context::GPUContext::new(window.clone()))?;
         let renderer = renderer::Renderer::new(&gpu_context)?;
         let camera = CameraEngineResource::new(gpu_context.config.width, gpu_context.config.height);
+        let dev_ui = ui::DevUI::new(
+            window,
+            &gpu_context.device.clone(),
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+        );
 
         Ok(Self {
             gpu_context,
@@ -50,6 +59,7 @@ impl Engine {
             world: World::default(),
             thread_pool: threadpool::ThreadPool::new(THREAD_COUNT),
             mesh_channel: mpsc::channel(),
+            dev_ui,
         })
     }
 
@@ -63,18 +73,6 @@ impl Engine {
         let chunks_to_unload = self.world.unload_chunks(&self.camera_res.camera);
         self.renderer.unload_chunks(&chunks_to_unload);
 
-        println!("Camera Position: {:?}", self.camera_res.camera.position);
-        println!(
-            "Chunk Position: {:?}",
-            World::get_chunk_coord_from_world_coord(
-                (
-                    self.camera_res.camera.position.x,
-                    self.camera_res.camera.position.y,
-                    self.camera_res.camera.position.z
-                )
-                    .into()
-            )
-        );
 
         let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
         // Start meshing threads
@@ -102,6 +100,12 @@ impl Engine {
         // Upload meshed chunks to renderer
         self.renderer
             .take_meshed_chunks(chunk_meshs, &self.gpu_context);
+
+        self.dev_ui.update(&self.gpu_context, |ctx| {
+            egui::Window::new("Debug").show(ctx, |ui| {
+                ui.label(format!("FPS: {:2}", (1f64/delta.as_secs_f64()).floor()));
+            });
+        });
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
@@ -111,8 +115,9 @@ impl Engine {
             return Ok(());
         }
 
+
         self.renderer
-            .render(&self.gpu_context, &self.camera_res, &self.world)?;
+            .render(&self.gpu_context, &self.camera_res, &self.world, &mut self.dev_ui)?;
         Ok(())
     }
 

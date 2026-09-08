@@ -3,13 +3,10 @@ use std::collections::HashMap;
 use wgpu::util::DeviceExt;
 
 use crate::{
-    camera, light,
-    render::{
+    camera, light, render::{
         context::{self, GPUContext},
         texture,
-    },
-    voxel::{self},
-    world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
+    }, ui, voxel::{self}, world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
 
 // Used for "saving" already meshed chunks  (vertex buffer, index buffer, indices.len)
@@ -118,6 +115,7 @@ impl Renderer {
         gpu_context: &context::GPUContext,
         camera: &camera::CameraEngineResource,
         world: &world::world::World,
+        dev_ui: &mut ui::DevUI,
     ) -> anyhow::Result<()> {
         let output = match gpu_context.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(surface_texture) => surface_texture,
@@ -199,6 +197,25 @@ impl Renderer {
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 render_pass.draw_indexed(0..*indices_len, 0, 0..1);
             }
+        }
+        {
+            let ui_render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui render pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            dev_ui.render(gpu_context, &mut ui_render_pass.forget_lifetime(), &mut encoder);
         }
 
         // submit will accept anything that implements IntoIter
