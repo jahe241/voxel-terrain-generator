@@ -68,62 +68,38 @@ impl World {
 
     pub fn get_chunk_borders(&self, chunk_coord: &ChunkCoord) -> ChunkBorders {
         let up = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2]]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Down)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2]])
+                .expect("Chunk above (+y) was not present")
+                .get_chunk_slice(Facing::Down)
         };
         let down = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2]]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Up)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2]])
+                .expect("Chunk below (-y) was not present")
+                .get_chunk_slice(Facing::Up)
         };
 
         let left = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2]]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Right)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2]])
+                .expect("Chunk left (-x) was not present")
+                .get_chunk_slice(Facing::Right)
         };
 
         let right = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2]]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Left)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2]])
+                .expect("Chunk right (+x) was not present")
+                .get_chunk_slice(Facing::Left)
         };
 
         let front = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] + 1]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Back)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] + 1])
+                .expect("Chunk in front (+z) was not present")
+                .get_chunk_slice(Facing::Back)
         };
 
         let back = {
-            let chunk_data =
-                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] - 1]);
-            if let Some(chunk) = chunk_data {
-                chunk.get_chunk_slice(Facing::Front)
-            } else {
-                [0; 32]
-            }
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] - 1])
+                .expect("Chunk behind (-z) was not present")
+                .get_chunk_slice(Facing::Front)
         };
 
         ChunkBorders {
@@ -155,10 +131,7 @@ impl World {
                         chunk_coord[1] + y,
                         chunk_coord[2] + z,
                     ]);
-                    if let None = other_chunk {
-                        return false;
-                    }
-                    if let ChunkState::Requested = other_chunk.unwrap() {
+                    if let None | Some(ChunkState::Requested) | Some(ChunkState::Generating) = other_chunk {
                         return false;
                     }
                 }
