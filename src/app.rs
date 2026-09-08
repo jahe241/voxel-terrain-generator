@@ -65,7 +65,7 @@ impl ApplicationHandler for App {
                 }
                 */
                 app_state.update(dt);
-                let fps = 1000f64 / dt.as_millis() as f64;
+                let fps = 1.0 / dt.as_secs_f64();
                 println!("FPS: {fps}");
                 match app_state.render() {
                     Ok(_) => {}
