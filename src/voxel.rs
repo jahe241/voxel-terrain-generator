@@ -116,7 +116,7 @@ impl VoxelType {
     }
 }
 
-pub enum VoxelFace {
+pub enum Facing {
     Up,
     Down,
     Left,
@@ -149,29 +149,29 @@ impl Voxel {
     }
 
     pub fn vertices_side(
-        face: VoxelFace,
+        face: Facing,
         world_position: &WorldPosition,
         index_offset: u32,
     ) -> (Vec<Vertex>, Vec<u32>) {
         let mut vertices: Vec<Vertex>;
         let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
         match face {
-            VoxelFace::Up => {
+            Facing::Up => {
                 vertices = Vec::from(&VERTICES[16..20]);
             }
-            VoxelFace::Down => {
+            Facing::Down => {
                 vertices = Vec::from(&VERTICES[20..]);
             }
-            VoxelFace::Back => {
+            Facing::Back => {
                 vertices = Vec::from(&VERTICES[4..8]);
             }
-            VoxelFace::Front => {
+            Facing::Front => {
                 vertices = Vec::from(&VERTICES[0..4]);
             }
-            VoxelFace::Right => {
+            Facing::Right => {
                 vertices = Vec::from(&VERTICES[8..12]);
             }
-            VoxelFace::Left => {
+            Facing::Left => {
                 vertices = Vec::from(&VERTICES[12..16]);
             }
         }
@@ -190,7 +190,7 @@ impl Voxel {
     }
 
     pub fn vertices_side_sized(
-        face: VoxelFace,
+        face: Facing,
         world_position: &WorldPosition,
         width: u32,
         height: u32,
@@ -200,30 +200,30 @@ impl Voxel {
         let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
 
         match face {
-            VoxelFace::Up => {
+            Facing::Up => {
                 vertices = Vec::from(&VERTICES[16..20]);
             }
-            VoxelFace::Down => {
+            Facing::Down => {
                 vertices = Vec::from(&VERTICES[20..]);
             }
-            VoxelFace::Back => {
+            Facing::Back => {
                 vertices = Vec::from(&VERTICES[4..8]);
             }
-            VoxelFace::Front => {
+            Facing::Front => {
                 vertices = Vec::from(&VERTICES[0..4]);
             }
-            VoxelFace::Right => {
+            Facing::Right => {
                 vertices = Vec::from(&VERTICES[8..12]);
             }
-            VoxelFace::Left => {
+            Facing::Left => {
                 vertices = Vec::from(&VERTICES[12..16]);
             }
         }
 
         let (w_axis, h_axis) = match face {
-            VoxelFace::Front | VoxelFace::Back => (0usize, 1usize),
-            VoxelFace::Left | VoxelFace::Right => (1usize, 2usize),
-            VoxelFace::Up | VoxelFace::Down => (2usize, 0usize),
+            Facing::Front | Facing::Back => (0usize, 1usize),
+            Facing::Left | Facing::Right => (1usize, 2usize),
+            Facing::Up | Facing::Down => (2usize, 0usize),
         };
 
         let (w, h) = (width as f32, height as f32);

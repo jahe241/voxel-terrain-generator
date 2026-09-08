@@ -11,9 +11,10 @@ pub const GENERATION_BUDGET: usize = 32;
 
 use crate::{
     camera::Camera,
-    voxel::WorldPosition,
+    voxel::{Facing, WorldPosition},
     world::{
-        chunk::{CHUNK_SIZE, Chunk, ChunkCoord},
+        chunk::{CHUNK_SIZE, Chunk, ChunkBorders, ChunkCoord},
+        mesher::ChunkMesh,
         terrain_builders::TerrainPerlinBuilder,
     },
 };
@@ -23,8 +24,8 @@ pub enum ChunkState {
     Requested,
     Generating,
     Generated(Chunk),
-    Meshing,
-    Meshed,
+    Meshing(Chunk),
+    Meshed(Chunk, ChunkMesh),
 }
 
 pub type ChunkMap = HashMap<ChunkCoord, ChunkState>;
@@ -50,6 +51,88 @@ impl World {
             sun_position: (0f32, 0f32, 0f32).into(),
             noise_fn,
             generating_channel: mpsc::channel(),
+        }
+    }
+
+    pub fn get_chunk_data(&self, chunk_coord: &ChunkCoord) -> Option<Chunk> {
+        let chunk_state = self.chunks.get(chunk_coord);
+        match chunk_state {
+            Some(
+                ChunkState::Generated(chunk)
+                | ChunkState::Meshing(chunk)
+                | ChunkState::Meshed(chunk, _),
+            ) => Some(chunk.clone()),
+            _ => None,
+        }
+    }
+
+    pub fn get_chunk_borders(&self, chunk_coord: &ChunkCoord) -> ChunkBorders {
+        let up = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2]]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Down)
+            } else {
+                [0; 32]
+            }
+        };
+        let down = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2]]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Up)
+            } else {
+                [0; 32]
+            }
+        };
+
+        let left = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2]]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Right)
+            } else {
+                [0; 32]
+            }
+        };
+
+        let right = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2]]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Left)
+            } else {
+                [0; 32]
+            }
+        };
+
+        let front = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] + 1]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Back)
+            } else {
+                [0; 32]
+            }
+        };
+
+        let back = {
+            let chunk_data =
+                self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] - 1]);
+            if let Some(chunk) = chunk_data {
+                chunk.get_chunk_slice(Facing::Front)
+            } else {
+                [0; 32]
+            }
+        };
+
+        ChunkBorders {
+            up,
+            down,
+            left,
+            right,
+            front,
+            back,
         }
     }
 
@@ -98,7 +181,11 @@ impl World {
 
     pub fn set_chunks_to_meshing(&mut self, coords: &[ChunkCoord]) {
         for coord in coords {
-            self.chunks.insert(*coord, ChunkState::Meshing);
+            let chunk_state = self.chunks.get(coord);
+            if let Some(ChunkState::Generated(chunk)) = chunk_state {
+                self.chunks
+                    .insert(*coord, ChunkState::Meshing(chunk.clone()));
+            }
         }
     }
 
@@ -114,7 +201,7 @@ impl World {
         );
         for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
-                for y in CHUNK_Y_MIN..CHUNK_Y_MAX {
+                for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
                     if !self.chunks.contains_key(&chunk_coord) {
                         self.chunks.insert(chunk_coord, ChunkState::Requested);
@@ -192,14 +279,6 @@ impl Default for World {
         let chunks = ChunkMap::new();
         let perlin_function = noise::Perlin::new(420);
 
-        /*
-        for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
-            for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE {
-                let chunk = TerrainPerlinBuilder::build_chunk(perlin_function, [x, 0, z]);
-                chunks.insert((x, 0, z).into(), ChunkState::Generated(chunk));
-            }
-        }
-        */
         Self {
             chunks,
             sun_position: (0f32, 0f32, 0f32).into(),

@@ -9,6 +9,7 @@ use winit::{
     keyboard::KeyCode,
 };
 
+use crate::world::chunk::Chunk;
 use crate::{
     camera::{self, CameraEngineResource},
     render::{context, renderer},
@@ -30,8 +31,8 @@ pub struct Engine {
 
     thread_pool: threadpool::ThreadPool,
     mesh_channel: (
-        mpsc::Sender<(ChunkCoord, ChunkMesh)>,
-        mpsc::Receiver<(ChunkCoord, ChunkMesh)>,
+        mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
+        mpsc::Receiver<(ChunkCoord, Chunk, ChunkMesh)>,
     ),
 }
 
@@ -57,9 +58,23 @@ impl Engine {
             .camera_controller
             .update_camera(&mut self.camera_res.camera, delta);
 
-        self.world.update(&self.camera_res.camera, &self.thread_pool);
+        self.world
+            .update(&self.camera_res.camera, &self.thread_pool);
         let chunks_to_unload = self.world.unload_chunks(&self.camera_res.camera);
         self.renderer.unload_chunks(&chunks_to_unload);
+
+        println!("Camera Position: {:?}", self.camera_res.camera.position);
+        println!(
+            "Chunk Position: {:?}",
+            World::get_chunk_coord_from_world_coord(
+                (
+                    self.camera_res.camera.position.x,
+                    self.camera_res.camera.position.y,
+                    self.camera_res.camera.position.z
+                )
+                    .into()
+            )
+        );
 
         let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
         // Start meshing threads
@@ -67,17 +82,21 @@ impl Engine {
             let sender_clone = self.mesh_channel.0.clone();
             let coord_clone = *coord;
             let chunk_clone = chunk.clone();
+            // Safe to call unwrap, as we assert that all adjecent chunks are generated at this point
+            let chunk_borders = self.world.get_chunk_borders(&coord_clone);
             self.thread_pool.execute(move || {
-                let chunk_mesh = ChunkMesh::mesh_chunk_greedy(&chunk_clone);
-                if let Err(e) = sender_clone.send((coord_clone, chunk_mesh)) {
+                let chunk_mesh = ChunkMesh::mesh_chunk_greedy(&chunk_clone, chunk_borders);
+                if let Err(e) = sender_clone.send((coord_clone, chunk_clone, chunk_mesh)) {
                     println!("Error in meshing thread: {}", e);
                 }
             });
             self.world.set_chunks_to_meshing(&[*coord]);
         }
         // Collect result of the meshing threads
-        for (coord, chunk_mesh) in self.mesh_channel.1.try_iter() {
-            self.world.chunks.insert(coord, ChunkState::Meshed);
+        for (coord, chunk, chunk_mesh) in self.mesh_channel.1.try_iter() {
+            self.world
+                .chunks
+                .insert(coord, ChunkState::Meshed(chunk, chunk_mesh.clone()));
             chunk_meshs.push((coord, chunk_mesh));
         }
         // Upload meshed chunks to renderer

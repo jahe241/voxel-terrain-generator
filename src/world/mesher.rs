@@ -1,8 +1,9 @@
 use crate::{
-    voxel::{INDICES, VERTICES, Vertex, Voxel, VoxelFace, VoxelType, WorldPosition},
-    world::chunk::{CHUNK_SIZE, Chunk},
+    voxel::{Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition},
+    world::chunk::{CHUNK_SIZE, Chunk, ChunkBorders},
 };
 
+#[derive(Clone, Debug)]
 pub struct ChunkMesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
@@ -89,7 +90,7 @@ impl ChunkMesh {
                             (x_world as f32, y_world as f32, z_world as f32).into();
                         if !occupied_back {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Back,
+                                Facing::Back,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -98,7 +99,7 @@ impl ChunkMesh {
                         }
                         if !occupied_front {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Front,
+                                Facing::Front,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -107,7 +108,7 @@ impl ChunkMesh {
                         }
                         if !occupied_up {
                             let (face_veritces, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Up,
+                                Facing::Up,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -116,7 +117,7 @@ impl ChunkMesh {
                         }
                         if !occupied_down {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Down,
+                                Facing::Down,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -125,7 +126,7 @@ impl ChunkMesh {
                         }
                         if !occupied_right {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Right,
+                                Facing::Right,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -134,7 +135,7 @@ impl ChunkMesh {
                         }
                         if !occupied_left {
                             let (face_vertices, face_indices) = Voxel::vertices_side(
-                                VoxelFace::Left,
+                                Facing::Left,
                                 &world_position,
                                 vertices.len() as u32 + voxel_vertices.len() as u32,
                             );
@@ -174,7 +175,7 @@ impl ChunkMesh {
             }
         }
 
-        let mut emit = |face: VoxelFace, x: u32, y: u32, z: u32| {
+        let mut emit = |face: Facing, x: u32, y: u32, z: u32| {
             let voxel_type = chunk.get(x, y, z);
             let world_position: WorldPosition = (
                 (x as i32 + chunk.coord[0] * CHUNK_SIZE as i32) as f32,
@@ -202,13 +203,13 @@ impl ChunkMesh {
                 let mut back = m & !(m << 1);
                 while back != 0 {
                     let z = back.trailing_zeros();
-                    emit(VoxelFace::Back, x as u32, y as u32, z);
+                    emit(Facing::Back, x as u32, y as u32, z);
                     back &= back - 1;
                 }
                 let mut front = m & !(m >> 1);
                 while front != 0 {
                     let z = front.trailing_zeros();
-                    emit(VoxelFace::Front, x as u32, y as u32, z);
+                    emit(Facing::Front, x as u32, y as u32, z);
                     front &= front - 1;
                 }
             }
@@ -221,13 +222,13 @@ impl ChunkMesh {
                 let mut down = m & !(m << 1);
                 while down != 0 {
                     let y = down.trailing_zeros();
-                    emit(VoxelFace::Down, x as u32, y, z as u32);
+                    emit(Facing::Down, x as u32, y, z as u32);
                     down &= down - 1;
                 }
                 let mut up = m & !(m >> 1);
                 while up != 0 {
                     let y = up.trailing_zeros();
-                    emit(VoxelFace::Up, x as u32, y, z as u32);
+                    emit(Facing::Up, x as u32, y, z as u32);
                     up &= up - 1;
                 }
             }
@@ -240,13 +241,13 @@ impl ChunkMesh {
                 let mut left = m & !(m << 1);
                 while left != 0 {
                     let x = left.trailing_zeros();
-                    emit(VoxelFace::Left, x, y as u32, z as u32);
+                    emit(Facing::Left, x, y as u32, z as u32);
                     left &= left - 1;
                 }
                 let mut right = m & !(m >> 1);
                 while right != 0 {
                     let x = right.trailing_zeros();
-                    emit(VoxelFace::Right, x, y as u32, z as u32);
+                    emit(Facing::Right, x, y as u32, z as u32);
                     right &= right - 1;
                 }
             }
@@ -254,7 +255,7 @@ impl ChunkMesh {
         ChunkMesh { vertices, indices }
     }
 
-    pub fn mesh_chunk_greedy(chunk: &Chunk) -> Self {
+    pub fn mesh_chunk_greedy(chunk: &Chunk, chunk_borders: ChunkBorders) -> Self {
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut indices: Vec<u32> = Vec::new();
         const S: usize = CHUNK_SIZE as usize;
@@ -284,22 +285,21 @@ impl ChunkMesh {
                 }
             }
         }
-        let mut emit =
-            |face: VoxelFace, x: u32, y: u32, z: u32, w: u32, h: u32, color: [f32; 3]| {
-                let world_position: WorldPosition = (
-                    (x as i32 + chunk.coord[0] * CHUNK_SIZE as i32) as f32,
-                    (y as i32 + chunk.coord[1] * CHUNK_SIZE as i32) as f32,
-                    (z as i32 + chunk.coord[2] * CHUNK_SIZE as i32) as f32,
-                )
-                    .into();
-                let (mut face_vertices, face_indices) =
-                    Voxel::vertices_side_sized(face, &world_position, w, h, vertices.len() as u32);
-                for v in face_vertices.iter_mut() {
-                    v.color = color;
-                }
-                vertices.extend(face_vertices);
-                indices.extend(face_indices);
-            };
+        let mut emit = |face: Facing, x: u32, y: u32, z: u32, w: u32, h: u32, color: [f32; 3]| {
+            let world_position: WorldPosition = (
+                (x as i32 + chunk.coord[0] * CHUNK_SIZE as i32) as f32,
+                (y as i32 + chunk.coord[1] * CHUNK_SIZE as i32) as f32,
+                (z as i32 + chunk.coord[2] * CHUNK_SIZE as i32) as f32,
+            )
+                .into();
+            let (mut face_vertices, face_indices) =
+                Voxel::vertices_side_sized(face, &world_position, w, h, vertices.len() as u32);
+            for v in face_vertices.iter_mut() {
+                v.color = color;
+            }
+            vertices.extend(face_vertices);
+            indices.extend(face_indices);
+        };
         // Z faces: slice = z, rows = y, bits = x
         // voxel(coord) = (bit, row, slice), width spans x, height spans y
         for t in 0..LAYERS {
@@ -308,8 +308,16 @@ impl ChunkMesh {
             for z in 0..S {
                 for y in 0..S {
                     let m = x_bits[t][z][y];
-                    let prev = if z == 0 { 0 } else { any_x[z - 1][y] };
-                    let next = if z == S - 1 { 0 } else { any_x[z + 1][y] };
+                    let prev = if z == 0 {
+                        chunk_borders.back[y]
+                    } else {
+                        any_x[z - 1][y]
+                    };
+                    let next = if z == S - 1 {
+                        chunk_borders.front[y]
+                    } else {
+                        any_x[z + 1][y]
+                    };
                     back[z][y] = m & !prev;
                     front[z][y] = m & !next;
                 }
@@ -317,7 +325,7 @@ impl ChunkMesh {
             for s in 0..S {
                 greedy_merge(&mut back[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Back,
+                        Facing::Back,
                         b,
                         r as u32,
                         s as u32,
@@ -328,7 +336,7 @@ impl ChunkMesh {
                 });
                 greedy_merge(&mut front[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Front,
+                        Facing::Front,
                         b,
                         r as u32,
                         s as u32,
@@ -348,8 +356,16 @@ impl ChunkMesh {
             for x in 0..S {
                 for z in 0..S {
                     let m = y_bits[t][x][z];
-                    let prev = if x == 0 { 0 } else { any_y[x - 1][z] };
-                    let next = if x == S - 1 { 0 } else { any_y[x + 1][z] };
+                    let prev = if x == 0 {
+                        chunk_borders.left[z]
+                    } else {
+                        any_y[x - 1][z]
+                    };
+                    let next = if x == S - 1 {
+                        chunk_borders.right[z]
+                    } else {
+                        any_y[x + 1][z]
+                    };
                     left[x][z] = m & !prev;
                     right[x][z] = m & !next;
                 }
@@ -357,7 +373,7 @@ impl ChunkMesh {
             for s in 0..S {
                 greedy_merge(&mut left[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Left,
+                        Facing::Left,
                         s as u32,
                         b,
                         r as u32,
@@ -368,7 +384,7 @@ impl ChunkMesh {
                 });
                 greedy_merge(&mut right[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Right,
+                        Facing::Right,
                         s as u32,
                         b,
                         r as u32,
@@ -388,8 +404,16 @@ impl ChunkMesh {
             for y in 0..S {
                 for x in 0..S {
                     let m = z_bits[t][y][x];
-                    let prev = if y == 0 { 0 } else { any_z[y - 1][x] };
-                    let next = if y == S - 1 { 0 } else { any_z[y + 1][x] };
+                    let prev = if y == 0 {
+                        chunk_borders.down[x]
+                    } else {
+                        any_z[y - 1][x]
+                    };
+                    let next = if y == S - 1 {
+                        chunk_borders.up[x]
+                    } else {
+                        any_z[y + 1][x]
+                    };
                     down[y][x] = m & !prev;
                     up[y][x] = m & !next;
                 }
@@ -397,7 +421,7 @@ impl ChunkMesh {
             for s in 0..S {
                 greedy_merge(&mut up[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Up,
+                        Facing::Up,
                         r as u32,
                         s as u32,
                         b,
@@ -408,7 +432,7 @@ impl ChunkMesh {
                 });
                 greedy_merge(&mut down[s], |r, b, w, h| {
                     emit(
-                        VoxelFace::Down,
+                        Facing::Down,
                         r as u32,
                         s as u32,
                         b,

@@ -1,9 +1,18 @@
-use crate::voxel::VoxelType;
+use crate::voxel::{Facing, VoxelType};
 
 pub const CHUNK_SIZE: u32 = 32;
 pub const CELL_COUNT: u32 = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE;
 
 pub type ChunkCoord = [i32; 3];
+
+pub struct ChunkBorders {
+    pub up: [u32; CHUNK_SIZE as usize],
+    pub down: [u32; CHUNK_SIZE as usize],
+    pub left: [u32; CHUNK_SIZE as usize],
+    pub right: [u32; CHUNK_SIZE as usize],
+    pub front: [u32; CHUNK_SIZE as usize],
+    pub back: [u32; CHUNK_SIZE as usize],
+}
 
 #[derive(Clone, Debug)]
 pub struct Chunk {
@@ -59,6 +68,67 @@ impl Chunk {
             coord: [0, 0, 0],
         }
     }
+
+    pub fn get_chunk_slice(&self, side: Facing) -> [u32; CHUNK_SIZE as usize] {
+        let mut ret = [0; CHUNK_SIZE as usize];
+        match side {
+            Facing::Up | Facing::Down => {
+                let y: u32;
+                if let Facing::Up = side {
+                    y = CHUNK_SIZE - 1;
+                } else {
+                    y = 0;
+                }
+                for x in 0..CHUNK_SIZE {
+                    let mut row = 0u32;
+                    for z in 0..CHUNK_SIZE {
+                        let voxel_type = self.get(x, y, z);
+                        if voxel_type.is_solid() {
+                            row |= 1u32 << z;
+                        }
+                    }
+                    ret[x as usize] = row;
+                }
+            }
+            Facing::Left | Facing::Right => {
+                let x: u32;
+                if let Facing::Left = side {
+                    x = 0;
+                } else {
+                    x = CHUNK_SIZE - 1;
+                }
+                for z in 0..CHUNK_SIZE {
+                    let mut row: u32 = 0;
+                    for y in 0..CHUNK_SIZE {
+                        let voxel_type = self.get(x, y, z);
+                        if voxel_type.is_solid() {
+                            row |= 1u32 << y;
+                        }
+                    }
+                    ret[z as usize] = row;
+                }
+            }
+            Facing::Front | Facing::Back => {
+                let z: u32;
+                if let Facing::Front = side {
+                    z = CHUNK_SIZE - 1;
+                } else {
+                    z = 0;
+                }
+                for y in 0..CHUNK_SIZE {
+                    let mut row: u32 = 0;
+                    for x in 0..CHUNK_SIZE {
+                        let voxel_type = self.get(x, y, z);
+                        if voxel_type.is_solid() {
+                            row |= 1u32 << x;
+                        }
+                    }
+                    ret[y as usize] = row;
+                }
+            }
+        }
+        ret
+    }
 }
 
 #[cfg(test)]
@@ -70,20 +140,4 @@ pub mod chunk_test {
         let coord = Chunk::coord(idx);
         assert_eq!(coord, (1, 0, 0));
     }
-}
-
-#[derive(Clone, Copy)]
-pub struct NeighborBorders {
-    // -Z neighbor, its z=S-1 slab: row=y, bit=x  → replaces any_x[S-1][y] (mesher.rs:311)
-    pub back: [u32; CHUNK_SIZE as usize],
-    // +Z neighbor, its z=0 slab:   row=y, bit=x  → replaces any_x[0][y]   (mesher.rs:312)
-    pub front: [u32; CHUNK_SIZE as usize],
-    // -X neighbor, its x=S-1 slab: row=z, bit=y  → replaces any_y[S-1][z] (mesher.rs:351)
-    pub left: [u32; CHUNK_SIZE as usize],
-    // +X neighbor, its x=0 slab:   row=z, bit=y  → replaces any_y[0][z]   (mesher.rs:352)
-    pub right: [u32; CHUNK_SIZE as usize],
-    // -Y neighbor, its y=S-1 slab: row=x, bit=z  → replaces any_z[S-1][x] (mesher.rs:391)
-    pub down: [u32; CHUNK_SIZE as usize],
-    // +Y neighbor, its y=0 slab:   row=x, bit=z  → replaces any_z[0][x]   (mesher.rs:392)
-    pub up: [u32; CHUNK_SIZE as usize],
 }
