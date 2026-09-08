@@ -9,8 +9,7 @@ use winit::{
     keyboard::KeyCode,
 };
 
-use crate::render::texture;
-use crate::ui;
+use crate::ui::{self, DevUI, UICommand};
 use crate::world::chunk::Chunk;
 use crate::{
     camera::{self, CameraEngineResource},
@@ -34,21 +33,30 @@ pub struct Engine {
     dev_ui: ui::DevUI,
 
     thread_pool: threadpool::ThreadPool,
+
     mesh_channel: (
         mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
         mpsc::Receiver<(ChunkCoord, Chunk, ChunkMesh)>,
     ),
+
+    mesh_time_channel: (mpsc::Sender<f64>, mpsc::Receiver<f64>),
+    mesh_time_avg: f64,
+    mesh_count: u64,
+
+    ui_sender: mpsc::Sender<UICommand>,
 }
 
 impl Engine {
     pub async fn new(window: Arc<winit::window::Window>) -> anyhow::Result<Self> {
         let gpu_context = pollster::block_on(context::GPUContext::new(window.clone()))?;
-        let renderer = renderer::Renderer::new(&gpu_context)?;
+        let (sender, receiver) = mpsc::channel::<UICommand>();
+        let renderer = renderer::Renderer::new(&gpu_context, sender.clone())?;
         let camera = CameraEngineResource::new(gpu_context.config.width, gpu_context.config.height);
         let dev_ui = ui::DevUI::new(
             window,
             &gpu_context.device.clone(),
             wgpu::TextureFormat::Rgba8UnormSrgb,
+            receiver,
         );
 
         Ok(Self {
@@ -56,10 +64,14 @@ impl Engine {
             renderer,
             camera_res: camera,
             mouse_pressed: false,
-            world: World::default(),
-            thread_pool: threadpool::ThreadPool::new(THREAD_COUNT),
+            world: World::new(sender.clone()),
+            thread_pool: threadpool::ThreadPool::new(30),
             mesh_channel: mpsc::channel(),
             dev_ui,
+            ui_sender: sender,
+            mesh_time_channel: mpsc::channel(),
+            mesh_count: 0,
+            mesh_time_avg: 0.0,
         })
     }
 
@@ -73,17 +85,18 @@ impl Engine {
         let chunks_to_unload = self.world.unload_chunks(&self.camera_res.camera);
         self.renderer.unload_chunks(&chunks_to_unload);
 
-
-        let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
         // Start meshing threads
         for (coord, chunk) in self.world.get_to_be_meshed_chunks().iter() {
             let sender_clone = self.mesh_channel.0.clone();
             let coord_clone = *coord;
             let chunk_clone = chunk.clone();
-            // Safe to call unwrap, as we assert that all adjecent chunks are generated at this point
+
             let chunk_borders = self.world.get_chunk_borders(&coord_clone);
+
+            let time_sender = self.mesh_time_channel.0.clone();
             self.thread_pool.execute(move || {
-                let chunk_mesh = ChunkMesh::mesh_chunk_greedy(&chunk_clone, chunk_borders);
+                let chunk_mesh =
+                    ChunkMesh::mesh_chunk_greedy(&chunk_clone, chunk_borders, Some(time_sender));
                 if let Err(e) = sender_clone.send((coord_clone, chunk_clone, chunk_mesh)) {
                     println!("Error in meshing thread: {}", e);
                 }
@@ -91,6 +104,7 @@ impl Engine {
             self.world.set_chunks_to_meshing(&[*coord]);
         }
         // Collect result of the meshing threads
+        let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
         for (coord, chunk, chunk_mesh) in self.mesh_channel.1.try_iter() {
             self.world
                 .chunks
@@ -101,11 +115,39 @@ impl Engine {
         self.renderer
             .take_meshed_chunks(chunk_meshs, &self.gpu_context);
 
-        self.dev_ui.update(&self.gpu_context, |ctx| {
-            egui::Window::new("Debug").show(ctx, |ui| {
-                ui.label(format!("FPS: {:2}", (1f64/delta.as_secs_f64()).floor()));
-            });
-        });
+        let mut mesh_time_batch = 0f64;
+        let mut mesh_batch_count = 0u64;
+        for mesh_time in self.mesh_time_channel.1.try_iter() {
+            mesh_time_batch += mesh_time;
+            mesh_batch_count += 1;
+        }
+        if mesh_batch_count > 0 {
+            let mesh_time_batch_avg = mesh_time_batch / mesh_batch_count as f64;
+            if self.mesh_time_avg == 0.0 {
+                self.mesh_time_avg = mesh_time_batch_avg;
+            } else {
+                const ALPHA: f64 = 0.1;
+                self.mesh_time_avg = ALPHA * (mesh_time_batch_avg - self.mesh_time_avg);
+            }
+        }
+        self.mesh_count += mesh_batch_count;
+
+        DevUI::send_commands(
+            &self.ui_sender,
+            vec![
+                UICommand::Message("FPS".to_string(), format!("{}", 1f64 / delta.as_secs_f64())),
+                UICommand::Message(
+                    "Average Mesh Time".to_string(),
+                    format!("{:.2}ns", self.mesh_time_avg * 1000f64 * 1000f64),
+                ),
+                UICommand::Message(
+                    "Mesh Time Count".to_string(),
+                    format!("{}", self.mesh_count),
+                ),
+            ],
+        );
+
+        self.dev_ui.update(&self.gpu_context);
     }
 
     pub fn render(&mut self) -> anyhow::Result<()> {
@@ -115,9 +157,12 @@ impl Engine {
             return Ok(());
         }
 
-
-        self.renderer
-            .render(&self.gpu_context, &self.camera_res, &self.world, &mut self.dev_ui)?;
+        self.renderer.render(
+            &self.gpu_context,
+            &self.camera_res,
+            &self.world,
+            &mut self.dev_ui,
+        )?;
         Ok(())
     }
 

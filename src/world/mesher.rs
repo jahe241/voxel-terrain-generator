@@ -1,3 +1,5 @@
+use std::{sync::mpsc, time::Instant};
+
 use crate::{
     voxel::{Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition},
     world::chunk::{CHUNK_SIZE, Chunk, ChunkBorders},
@@ -255,7 +257,8 @@ impl ChunkMesh {
         ChunkMesh { vertices, indices }
     }
 
-    pub fn mesh_chunk_greedy(chunk: &Chunk, chunk_borders: ChunkBorders) -> Self {
+    pub fn mesh_chunk_greedy(chunk: &Chunk, chunk_borders: ChunkBorders, time_channel: Option<mpsc::Sender<f64>>) -> Self {
+        let before = Instant::now();
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut indices: Vec<u32> = Vec::new();
         const S: usize = CHUNK_SIZE as usize;
@@ -442,6 +445,11 @@ impl ChunkMesh {
                     );
                 });
             }
+        }
+
+        let after = Instant::now();
+        if let Some(sender) = time_channel {
+            sender.send((after - before).as_secs_f64());
         }
 
         ChunkMesh { vertices, indices }

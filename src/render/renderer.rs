@@ -1,12 +1,16 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::mpsc};
 
 use wgpu::util::DeviceExt;
 
 use crate::{
-    camera, light, render::{
+    camera, light,
+    render::{
         context::{self, GPUContext},
         texture,
-    }, ui, voxel::{self}, world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
+    },
+    ui::{self, DevUI, UICommand},
+    voxel::{self, VERTEX_SIZE},
+    world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
 };
 
 // Used for "saving" already meshed chunks  (vertex buffer, index buffer, indices.len)
@@ -20,10 +24,14 @@ pub struct Renderer {
     terrain_render_pipeline: wgpu::RenderPipeline,
     line_mode: bool,
     chunk_mesh_map: ChunkMeshMap,
+    ui_sender: mpsc::Sender<UICommand>,
 }
 
 impl Renderer {
-    pub fn new(gpu_context: &context::GPUContext) -> anyhow::Result<Self> {
+    pub fn new(
+        gpu_context: &context::GPUContext,
+        ui_sender: mpsc::Sender<UICommand>,
+    ) -> anyhow::Result<Self> {
         let depth_texture = texture::Texture::create_depth_texture(
             &gpu_context.device,
             &gpu_context.config,
@@ -69,6 +77,7 @@ impl Renderer {
             terrain_render_pipeline,
             line_mode: false,
             chunk_mesh_map: ChunkMeshMap::new(),
+            ui_sender,
         })
     }
 
@@ -114,7 +123,7 @@ impl Renderer {
         &mut self,
         gpu_context: &context::GPUContext,
         camera: &camera::CameraEngineResource,
-        world: &world::world::World,
+        _world: &world::world::World,
         dev_ui: &mut ui::DevUI,
     ) -> anyhow::Result<()> {
         let output = match gpu_context.surface.get_current_texture() {
@@ -189,6 +198,10 @@ impl Renderer {
                 multiview_mask: None,
             });
 
+            let mut vertex_count: u64 = 0;
+            let mut vertex_buffer_size: u64 = 0;
+            let mut chunks_rendered: u64 = 0;
+
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
@@ -196,7 +209,24 @@ impl Renderer {
                 render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 render_pass.draw_indexed(0..*indices_len, 0, 0..1);
+
+                // UI Stuff
+                vertex_count += vertex_buffer.size() / VERTEX_SIZE as u64;
+                vertex_buffer_size += vertex_buffer.size();
+                chunks_rendered += 1;
             }
+
+            DevUI::send_commands(
+                &self.ui_sender,
+                vec![
+                    UICommand::Message("Vertex Count".to_string(), format!("{vertex_count}")),
+                    UICommand::Message(
+                        "Vertex Buffer Size".to_string(),
+                        format!("{} MB", vertex_buffer_size / (1024 * 1024)),
+                    ),
+                    UICommand::Message("Chunks rendered".to_string(), format!("{chunks_rendered}")),
+                ],
+            );
         }
         {
             let ui_render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -208,14 +238,18 @@ impl Renderer {
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
-                    }
+                    },
                 })],
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            dev_ui.render(gpu_context, &mut ui_render_pass.forget_lifetime(), &mut encoder);
+            dev_ui.render(
+                gpu_context,
+                &mut ui_render_pass.forget_lifetime(),
+                &mut encoder,
+            );
         }
 
         // submit will accept anything that implements IntoIter

@@ -1,3 +1,5 @@
+pub const VERTEX_SIZE: usize = std::mem::size_of::<Vertex>();
+
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {

@@ -1,12 +1,23 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, mpsc},
+};
 
 use crate::render::context::GPUContext;
+
+pub enum UICommand {
+    Message(String, String),
+    Remove(String),
+}
 
 pub struct DevUI {
     context: egui::Context,
     state: egui_winit::State,
     renderer: egui_wgpu::Renderer,
     window: Arc<winit::window::Window>,
+
+    pub labels: HashMap<String, String>,
+    pub ui_receiver: mpsc::Receiver<UICommand>,
 
     clipped_primitives: Vec<egui::ClippedPrimitive>,
     screen_descriptor: egui_wgpu::ScreenDescriptor,
@@ -18,6 +29,7 @@ impl DevUI {
         window: Arc<winit::window::Window>,
         device: &wgpu::Device,
         output_color_format: wgpu::TextureFormat,
+        ui_receiver: mpsc::Receiver<UICommand>,
     ) -> Self {
         let context = egui::Context::default();
         let size = window.inner_size();
@@ -47,6 +59,8 @@ impl DevUI {
                 pixels_per_point: 1.0,
             },
             textures_to_free: Vec::new(),
+            labels: HashMap::new(),
+            ui_receiver,
         }
     }
 
@@ -59,17 +73,29 @@ impl DevUI {
         self.context.egui_is_using_pointer()
     }
 
-    pub fn update(
-        &mut self,
-        gpu_context: &GPUContext,
-        ui_fn: impl FnOnce(&egui::Context),
-    ) {
+    pub fn update(&mut self, gpu_context: &GPUContext) {
         // Collect inputs
         let input = self.state.take_egui_input(&self.window);
 
+        // Collect the sent commands
+        for command in self.ui_receiver.try_iter() {
+            match command {
+                UICommand::Message(title, message) => {
+                    self.labels.insert(title, message);
+                }
+                UICommand::Remove(title) => {
+                    self.labels.remove(&title);
+                }
+            }
+        }
+
         // Run the ui pass
         self.context.begin_pass(input);
-        ui_fn(&self.context);
+        egui::Window::new("Debug").show(&self.context, |ui| {
+            for (title, message) in self.labels.iter() {
+                ui.label(format!("{title}: {message}"));
+            }
+        });
         let full_output = self.context.end_pass();
 
         self.state
@@ -96,7 +122,12 @@ impl DevUI {
         self.textures_to_free = delta.free.drain().collect();
     }
 
-    pub fn render(&mut self, gpu_context: &GPUContext, render_pass: &mut wgpu::RenderPass<'static>, encoder: &mut wgpu::CommandEncoder) {
+    pub fn render(
+        &mut self,
+        gpu_context: &GPUContext,
+        render_pass: &mut wgpu::RenderPass<'static>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         self.renderer.update_buffers(
             &gpu_context.device,
             &gpu_context.queue,
@@ -114,6 +145,20 @@ impl DevUI {
     pub fn end_frame(&mut self) {
         for id in self.textures_to_free.drain(..) {
             self.renderer.free_texture(&id);
+        }
+    }
+
+    pub fn send_command(sender: &mpsc::Sender<UICommand>, command: UICommand) {
+        if let Err(e) = sender.send(command) {
+            eprintln!("Error while sending to dev ui: {}", e);
+        }
+    }
+
+    pub fn send_commands(sender: &mpsc::Sender<UICommand>, commands: Vec<UICommand>) {
+        for command in commands {
+            if let Err(e) = sender.send(command) {
+                eprintln!("Error while sending to dev ui: {}", e);
+            }
         }
     }
 }

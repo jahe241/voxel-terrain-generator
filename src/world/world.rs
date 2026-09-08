@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
 
-use noise::Perlin;
-
-pub const CHUNK_VIEW_DISTANCE: i32 = 20;
+pub const CHUNK_VIEW_DISTANCE: i32 = 32;
 pub const CHUNK_Y_MAX: i32 = 5;
 pub const CHUNK_Y_MIN: i32 = -5;
 
 pub const GENERATION_BUDGET: usize = 32;
 
+use crate::ui::DevUI;
 use crate::{
     camera::Camera,
+    ui::UICommand,
     voxel::{Facing, WorldPosition},
     world::{
         chunk::{CHUNK_SIZE, Chunk, ChunkBorders, ChunkCoord},
@@ -38,19 +38,28 @@ pub struct World {
         mpsc::Sender<(ChunkCoord, Chunk)>,
         mpsc::Receiver<(ChunkCoord, Chunk)>,
     ),
+
+    generation_count: u64,
+    generation_time_avg: f64,
+    generation_time_channel: (mpsc::Sender<f64>, mpsc::Receiver<f64>),
+
+    ui_sender: mpsc::Sender<UICommand>,
 }
 
 impl World {
-    pub fn new_flat() -> Self {
-        let chunk = Chunk::new_flat();
-        let mut chunk_map = ChunkMap::new();
-        chunk_map.insert((0, 0, 0).into(), ChunkState::Generated(chunk));
-        let noise_fn = Perlin::new(420);
+    pub fn new(ui_sender: mpsc::Sender<UICommand>) -> Self {
+        let chunks = ChunkMap::new();
+        let perlin_function = noise::Perlin::new(420);
+
         Self {
-            chunks: chunk_map,
+            chunks,
             sun_position: (0f32, 0f32, 0f32).into(),
-            noise_fn,
+            noise_fn: perlin_function,
             generating_channel: mpsc::channel(),
+            generation_count: 0,
+            generation_time_avg: 0f64,
+            generation_time_channel: mpsc::channel(),
+            ui_sender,
         }
     }
 
@@ -131,7 +140,9 @@ impl World {
                         chunk_coord[1] + y,
                         chunk_coord[2] + z,
                     ]);
-                    if let None | Some(ChunkState::Requested) | Some(ChunkState::Generating) = other_chunk {
+                    if let None | Some(ChunkState::Requested) | Some(ChunkState::Generating) =
+                        other_chunk
+                    {
                         return false;
                     }
                 }
@@ -206,9 +217,13 @@ impl World {
         for coord in requested.into_iter().take(GENERATION_BUDGET) {
             let coord_clone = coord.clone();
             let sender_clone = self.generating_channel.0.clone();
+            let time_sender = self.generation_time_channel.0.clone();
             thread_pool.execute(move || {
-                let chunk = TerrainPerlinBuilder::build_chunk(noise_clone, coord_clone);
-                sender_clone.send((coord_clone, chunk));
+                let chunk =
+                    TerrainPerlinBuilder::build_chunk(noise_clone, coord_clone, Some(time_sender));
+                if let Err(e) = sender_clone.send((coord_clone, chunk)) {
+                    eprint!("Could not send generation data: {}", e);
+                }
             });
             self.chunks.insert(coord, ChunkState::Generating);
         }
@@ -244,19 +259,38 @@ impl World {
     pub fn update(&mut self, camera: &Camera, thread_pool: &threadpool::ThreadPool) {
         self.update_requested_chunks(camera);
         self.generate_requested_chunks(thread_pool, camera);
-    }
-}
 
-impl Default for World {
-    fn default() -> Self {
-        let chunks = ChunkMap::new();
-        let perlin_function = noise::Perlin::new(420);
-
-        Self {
-            chunks,
-            sun_position: (0f32, 0f32, 0f32).into(),
-            noise_fn: perlin_function,
-            generating_channel: mpsc::channel(),
+        let mut generation_time_batch: f64 = 0f64;
+        let mut generation_time_batch_count: u64 = 0;
+        for generation_time in self.generation_time_channel.1.try_iter() {
+            generation_time_batch += generation_time;
+            generation_time_batch_count += 1;
         }
+        if generation_time_batch_count > 0 {
+            let generation_time_batch_avg =
+                generation_time_batch / generation_time_batch_count as f64;
+            if self.generation_time_avg == 0.0 {
+                self.generation_time_avg = generation_time_batch_avg;
+            } else {
+                const ALPHA: f64 = 0.01;
+                self.generation_time_avg += ALPHA * (generation_time_batch_avg - self.generation_time_avg);
+            }
+
+            self.generation_count += generation_time_batch_count;
+        }
+
+        DevUI::send_commands(
+            &self.ui_sender,
+            vec![
+                UICommand::Message(
+                    "Avg Chunk Generation Time".to_string(),
+                    format!("{:.2}ns", self.generation_time_avg * 1000f64 * 1000f64),
+                ),
+                UICommand::Message(
+                    "Chunk Generations".to_string(),
+                    format!("{}", self.generation_count),
+                ),
+            ],
+        );
     }
 }
