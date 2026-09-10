@@ -7,7 +7,12 @@ pub const CHUNK_Y_MIN: i32 = -5;
 
 pub const GENERATION_BUDGET: usize = 32;
 
+pub struct PaddedVoxels {
+
+}
+
 use crate::ui::DevUI;
+use crate::voxel::Edge;
 use crate::{
     camera::Camera,
     ui::UICommand,
@@ -109,6 +114,12 @@ impl World {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk behind (-z) was not present")
                 .get_chunk_slice(Facing::Front)
+        };
+
+        let left_back = {
+            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1], chunk_coord[2]-1])
+                .expect("Chunk left back (-x,-z")
+                .get_edge(Edge::RightFront)
         };
 
         ChunkBorders {

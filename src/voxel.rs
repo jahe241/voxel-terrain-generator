@@ -1,11 +1,14 @@
 pub const VERTEX_SIZE: usize = std::mem::size_of::<Vertex>();
 
+pub const AO_LUT: [f32; 4] = [0.35, 0.6, 0.8, 1.0];
+
 #[repr(C)]
 #[derive(Debug, Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     pub position: [f32; 3],
     pub normal: [f32; 3],
     pub color: [f32; 3],
+    pub ao: f32,
 }
 
 impl Vertex {
@@ -14,6 +17,7 @@ impl Vertex {
             position: p,
             normal: n,
             color,
+            ao: 1.0,
         }
     }
     pub fn desc() -> wgpu::VertexBufferLayout<'static> {
@@ -35,6 +39,11 @@ impl Vertex {
                     format: wgpu::VertexFormat::Float32x3,
                     offset: std::mem::size_of::<[f32; 6]>() as u64,
                     shader_location: 2,
+                },
+                wgpu::VertexAttribute {
+                    format: wgpu::VertexFormat::Float32,
+                    offset: std::mem::size_of::<[f32; 9]>() as u64,
+                    shader_location: 3,
                 },
             ],
         }
@@ -150,6 +159,33 @@ pub enum Facing {
     Back,
 }
 
+pub enum Edge {
+    LeftBack,
+    LeftFront,
+    RightBack,
+    RightFront,
+    LeftDown,
+    LeftUp,
+    RightDown,
+    RightUp,
+    DownBack,
+    DownFront,
+    UpBack,
+    UpFront,
+}
+
+pub enum Corner {
+    RightDownFront,
+    RightDownBack,
+    RightUpFront,
+    RightUpBack,
+    LeftDownFront,
+    LeftDownBack,
+    LeftUpFront,
+    LeftUpBack,
+}
+
+
 pub struct Voxel {
     pub world_position: WorldPosition,
     pub voxel_type: VoxelType,
@@ -220,6 +256,7 @@ impl Voxel {
         width: u32,
         height: u32,
         index_offset: u32,
+        corner_ao: [f32; 4],
     ) -> (Vec<Vertex>, Vec<u32>) {
         let mut vertices: Vec<Vertex>;
         let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
@@ -253,7 +290,8 @@ impl Voxel {
 
         let (w, h) = (width as f32, height as f32);
 
-        for vertex in vertices.iter_mut() {
+        for (i, vertex) in vertices.iter_mut().enumerate() {
+            vertex.ao = corner_ao[i];
             if vertex.position[w_axis] > 0.0 {
                 vertex.position[w_axis] = w - 0.5;
             }
