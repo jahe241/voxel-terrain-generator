@@ -54,8 +54,8 @@ impl Engine {
         let camera = CameraEngineResource::new(gpu_context.config.width, gpu_context.config.height);
         let dev_ui = ui::DevUI::new(
             window,
-            &gpu_context.device.clone(),
-            wgpu::TextureFormat::Rgba8UnormSrgb,
+            &gpu_context.device,
+            gpu_context.config.format,
             receiver,
         );
 
