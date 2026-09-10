@@ -3,7 +3,6 @@ use std::{sync::mpsc, time::Instant};
 use noise::NoiseFn;
 
 use crate::{
-    ui::UICommand,
     voxel::VoxelType,
     world::chunk::{CELL_COUNT, CHUNK_SIZE, Chunk, ChunkCoord},
 };

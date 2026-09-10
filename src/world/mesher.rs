@@ -261,29 +261,32 @@ impl ChunkMesh {
         let before = Instant::now();
         let mut vertices: Vec<Vertex> = Vec::new();
         let mut indices: Vec<u32> = Vec::new();
-        const S: usize = CHUNK_SIZE as usize;
-        const LAYERS: usize = 2;
-        let layer_type = [VoxelType::Dirt, VoxelType::Stone];
+        const CHUNK_SIZE_USIZE: usize = CHUNK_SIZE as usize;
+        const BLOCK_TYPES: usize = 2;
+        let block_type = [VoxelType::Dirt, VoxelType::Stone];
 
-        let mut x_bits = [[[0u32; S]; S]; LAYERS]; // [t][z][y], bit = x  (for Z faces)
-        let mut y_bits = [[[0u32; S]; S]; LAYERS]; // [t][x][z], bit = y  (for X faces)
-        let mut z_bits = [[[0u32; S]; S]; LAYERS]; // [t][y][x], bit = z  (for Y faces)
-        let mut any_x = [[0u32; S]; S]; // [z][y], bit = x
-        let mut any_y = [[0u32; S]; S]; // [x][z], bit = y
-        let mut any_z = [[0u32; S]; S]; // [y][x], bit = z
+        let mut x_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][z][y], bit = x  (for Z faces)
+        let mut y_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][x][z], bit = y  (for X faces)
+        let mut z_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][y][x], bit = z  (for Y faces)
+        let mut x_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [z][y], bit = x
+        let mut y_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [x][z], bit = y
+        let mut z_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [y][x], bit = z
 
         for z in 0..CHUNK_SIZE {
             for y in 0..CHUNK_SIZE {
                 for x in 0..CHUNK_SIZE {
                     let vt = chunk.get(x, y, z);
                     if vt.is_solid() {
-                        let t = solid_layer(vt).expect("solid type must map to a mask layer");
-                        x_bits[t][z as usize][y as usize] |= 1 << x;
-                        y_bits[t][x as usize][z as usize] |= 1 << y;
-                        z_bits[t][y as usize][x as usize] |= 1 << z;
-                        any_x[z as usize][y as usize] |= 1 << x;
-                        any_y[x as usize][z as usize] |= 1 << y;
-                        any_z[y as usize][x as usize] |= 1 << z;
+                        let t: u32 = vt.into();
+                        // Minus one bc VoxelType::Air == 0
+                        let t = (t - 1u32) as usize;
+                        assert!(t < BLOCK_TYPES);
+                        x_bits_by_block_type[t][z as usize][y as usize] |= 1 << x;
+                        y_bits_by_block_type[t][x as usize][z as usize] |= 1 << y;
+                        z_bits_by_block_type[t][y as usize][x as usize] |= 1 << z;
+                        x_bits_any_solid_block_type[z as usize][y as usize] |= 1 << x;
+                        y_bits_any_solid_block_type[x as usize][z as usize] |= 1 << y;
+                        z_bits_any_solid_block_type[y as usize][x as usize] |= 1 << z;
                     }
                 }
             }
@@ -305,47 +308,47 @@ impl ChunkMesh {
         };
         // Z faces: slice = z, rows = y, bits = x
         // voxel(coord) = (bit, row, slice), width spans x, height spans y
-        for t in 0..LAYERS {
-            let mut back = [[0u32; S]; S];
-            let mut front = [[0u32; S]; S];
-            for z in 0..S {
-                for y in 0..S {
-                    let m = x_bits[t][z][y];
+        for block_type_idx in 0..BLOCK_TYPES {
+            let mut back = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            let mut front = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            for z in 0..CHUNK_SIZE_USIZE {
+                for y in 0..CHUNK_SIZE_USIZE {
+                    let m = x_bits_by_block_type[block_type_idx][z][y];
                     let prev = if z == 0 {
                         chunk_borders.back[y]
                     } else {
-                        any_x[z - 1][y]
+                        x_bits_any_solid_block_type[z - 1][y]
                     };
-                    let next = if z == S - 1 {
+                    let next = if z == CHUNK_SIZE_USIZE - 1 {
                         chunk_borders.front[y]
                     } else {
-                        any_x[z + 1][y]
+                        x_bits_any_solid_block_type[z + 1][y]
                     };
                     back[z][y] = m & !prev;
                     front[z][y] = m & !next;
                 }
             }
-            for s in 0..S {
-                greedy_merge(&mut back[s], |r, b, w, h| {
+            for chunk_z in 0..CHUNK_SIZE_USIZE {
+                greedy_merge(&mut back[chunk_z], |r, b, w, h| {
                     emit(
                         Facing::Back,
                         b,
                         r as u32,
-                        s as u32,
+                        chunk_z as u32,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[block_type_idx].get_color(),
                     );
                 });
-                greedy_merge(&mut front[s], |r, b, w, h| {
+                greedy_merge(&mut front[chunk_z], |r, b, w, h| {
                     emit(
                         Facing::Front,
                         b,
                         r as u32,
-                        s as u32,
+                        chunk_z as u32,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[block_type_idx].get_color(),
                     );
                 });
             }
@@ -353,47 +356,47 @@ impl ChunkMesh {
 
         // X faces: slice = x, rows = z, bits = y
         // voxel(coord) = (slice, bit, row), width spans y, height spans z
-        for t in 0..LAYERS {
-            let mut left = [[0u32; S]; S];
-            let mut right = [[0u32; S]; S];
-            for x in 0..S {
-                for z in 0..S {
-                    let m = y_bits[t][x][z];
+        for t in 0..BLOCK_TYPES {
+            let mut left = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            let mut right = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            for x in 0..CHUNK_SIZE_USIZE {
+                for z in 0..CHUNK_SIZE_USIZE {
+                    let m = y_bits_by_block_type[t][x][z];
                     let prev = if x == 0 {
                         chunk_borders.left[z]
                     } else {
-                        any_y[x - 1][z]
+                        y_bits_any_solid_block_type[x - 1][z]
                     };
-                    let next = if x == S - 1 {
+                    let next = if x == CHUNK_SIZE_USIZE - 1 {
                         chunk_borders.right[z]
                     } else {
-                        any_y[x + 1][z]
+                        y_bits_any_solid_block_type[x + 1][z]
                     };
                     left[x][z] = m & !prev;
                     right[x][z] = m & !next;
                 }
             }
-            for s in 0..S {
-                greedy_merge(&mut left[s], |r, b, w, h| {
+            for chunk_x in 0..CHUNK_SIZE_USIZE {
+                greedy_merge(&mut left[chunk_x], |r, b, w, h| {
                     emit(
                         Facing::Left,
-                        s as u32,
+                        chunk_x as u32,
                         b,
                         r as u32,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[t].get_color(),
                     );
                 });
-                greedy_merge(&mut right[s], |r, b, w, h| {
+                greedy_merge(&mut right[chunk_x], |r, b, w, h| {
                     emit(
                         Facing::Right,
-                        s as u32,
+                        chunk_x as u32,
                         b,
                         r as u32,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[t].get_color(),
                     );
                 });
             }
@@ -401,47 +404,47 @@ impl ChunkMesh {
 
         // Y faces: slice = y, rows = x, bits = z
         // voxel(coord) = (row, slice, bit), width spans z, height spans x
-        for t in 0..LAYERS {
-            let mut up = [[0u32; S]; S];
-            let mut down = [[0u32; S]; S];
-            for y in 0..S {
-                for x in 0..S {
-                    let m = z_bits[t][y][x];
+        for t in 0..BLOCK_TYPES {
+            let mut up = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            let mut down = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            for y in 0..CHUNK_SIZE_USIZE {
+                for x in 0..CHUNK_SIZE_USIZE {
+                    let m = z_bits_by_block_type[t][y][x];
                     let prev = if y == 0 {
                         chunk_borders.down[x]
                     } else {
-                        any_z[y - 1][x]
+                        z_bits_any_solid_block_type[y - 1][x]
                     };
-                    let next = if y == S - 1 {
+                    let next = if y == CHUNK_SIZE_USIZE - 1 {
                         chunk_borders.up[x]
                     } else {
-                        any_z[y + 1][x]
+                        z_bits_any_solid_block_type[y + 1][x]
                     };
                     down[y][x] = m & !prev;
                     up[y][x] = m & !next;
                 }
             }
-            for s in 0..S {
-                greedy_merge(&mut up[s], |r, b, w, h| {
+            for chunk_y in 0..CHUNK_SIZE_USIZE {
+                greedy_merge(&mut up[chunk_y], |r, b, w, h| {
                     emit(
                         Facing::Up,
                         r as u32,
-                        s as u32,
+                        chunk_y as u32,
                         b,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[t].get_color(),
                     );
                 });
-                greedy_merge(&mut down[s], |r, b, w, h| {
+                greedy_merge(&mut down[chunk_y], |r, b, w, h| {
                     emit(
                         Facing::Down,
                         r as u32,
-                        s as u32,
+                        chunk_y as u32,
                         b,
                         w,
                         h,
-                        layer_type[t].get_color(),
+                        block_type[t].get_color(),
                     );
                 });
             }
@@ -449,18 +452,10 @@ impl ChunkMesh {
 
         let after = Instant::now();
         if let Some(sender) = time_channel {
-            sender.send((after - before).as_secs_f64());
+            let _ = sender.send((after - before).as_secs_f64());
         }
 
         ChunkMesh { vertices, indices }
-    }
-}
-
-fn solid_layer(vt: VoxelType) -> Option<usize> {
-    match vt {
-        VoxelType::Dirt => Some(0),
-        VoxelType::Stone => Some(1),
-        VoxelType::Air => None,
     }
 }
 
@@ -469,27 +464,27 @@ fn greedy_merge(
     mut on_quad: impl FnMut(usize, u32, u32, u32),
 ) {
     const S: usize = CHUNK_SIZE as usize;
-    for r in 0..S {
-        let mut m = mask[r];
+    for mask_row in 0..S {
+        let mut m = mask[mask_row];
         while m != 0 {
-            let b = m.trailing_zeros();
-            let w = (m >> b).trailing_ones();
+            let beginning_offset = m.trailing_zeros();
+            let grow_width = (m >> beginning_offset).trailing_ones();
 
-            let window = if w == 32 {
+            let grow_window = if grow_width == 32 {
                 u32::MAX
             } else {
-                ((1u32 << w) - 1) << b
+                ((1u32 << grow_width) - 1) << beginning_offset
             };
-            let mut h = 1usize;
+            let mut grow_height = 1usize;
 
-            while r + h < S && (mask[r + h] & window) == window {
-                h += 1;
+            while mask_row + grow_height < S && (mask[mask_row + grow_height] & grow_window) == grow_window {
+                grow_height += 1;
             }
-            for rr in r..r + h {
-                mask[rr] &= !window;
+            for row_idx in mask_row..mask_row + grow_height {
+                mask[row_idx] &= !grow_window;
             }
-            on_quad(r, b, w, h as u32);
-            m &= !window;
+            on_quad(mask_row, beginning_offset, grow_width, grow_height as u32);
+            m &= !grow_window;
         }
     }
 }

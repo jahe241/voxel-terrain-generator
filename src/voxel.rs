@@ -118,6 +118,29 @@ impl VoxelType {
     }
 }
 
+impl TryFrom<u32> for VoxelType {
+    type Error = String;
+
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(VoxelType::Air),
+            1 => Ok(VoxelType::Dirt),
+            2 => Ok(VoxelType::Stone),
+            _ => Err(format!("Invalid value for VoxelType {value}")),
+        }
+    }
+}
+
+impl Into<u32> for VoxelType {
+    fn into(self) -> u32 {
+        match self {
+            VoxelType::Air => 0,
+            VoxelType::Dirt => 1,
+            VoxelType::Stone => 2,
+        }
+    }
+}
+
 pub enum Facing {
     Up,
     Down,

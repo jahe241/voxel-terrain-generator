@@ -115,6 +115,7 @@ impl Engine {
         self.renderer
             .take_meshed_chunks(chunk_meshs, &self.gpu_context);
 
+        // Debug UI calculate meshing time
         let mut mesh_time_batch = 0f64;
         let mut mesh_batch_count = 0u64;
         for mesh_time in self.mesh_time_channel.1.try_iter() {
@@ -127,7 +128,7 @@ impl Engine {
                 self.mesh_time_avg = mesh_time_batch_avg;
             } else {
                 const ALPHA: f64 = 0.1;
-                self.mesh_time_avg = ALPHA * (mesh_time_batch_avg - self.mesh_time_avg);
+                self.mesh_time_avg += ALPHA * (mesh_time_batch_avg - self.mesh_time_avg);
             }
         }
         self.mesh_count += mesh_batch_count;
@@ -135,7 +136,7 @@ impl Engine {
         DevUI::send_commands(
             &self.ui_sender,
             vec![
-                UICommand::Message("FPS".to_string(), format!("{}", 1f64 / delta.as_secs_f64())),
+                UICommand::Message("FPS".to_string(), format!("{:.0}", 1f64 / delta.as_secs_f64())),
                 UICommand::Message(
                     "Average Mesh Time".to_string(),
                     format!("{:.2}ns", self.mesh_time_avg * 1000f64 * 1000f64),
