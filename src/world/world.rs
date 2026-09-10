@@ -12,7 +12,8 @@ pub struct PaddedVoxels {
 }
 
 use crate::ui::DevUI;
-use crate::voxel::Edge;
+use crate::voxel::{Corner, Edge};
+use crate::world::chunk;
 use crate::{
     camera::Camera,
     ui::UICommand,
@@ -118,9 +119,133 @@ impl World {
 
         let left_back = {
             self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1], chunk_coord[2]-1])
-                .expect("Chunk left back (-x,-z")
+                .expect("Chunk left back (-x,-z)")
                 .get_edge(Edge::RightFront)
         };
+
+        let left_front = {
+            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1], chunk_coord[2]+1])
+                .expect("Chunk left front (-x,+z)")
+                .get_edge(Edge::RightBack)
+        };
+
+        let right_back = {
+            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1], chunk_coord[2]-1])
+                .expect("Chunk right back (+x,-z)")
+                .get_edge(Edge::LeftFront)
+        };
+
+        let right_front = {
+            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1], chunk_coord[2]+1])
+                .expect("Chunk right front (+x,+z)")
+                .get_edge(Edge::LeftBack)
+        };
+
+        let left_down = {
+            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]])
+                .expect("Chunk left down (-x,-y)")
+                .get_edge(Edge::RightUp)
+        };
+
+        let left_up = {
+            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]])
+                .expect("Chunk left up (-x,+y)")
+                .get_edge(Edge::RightDown)
+        };
+
+        let right_down = {
+            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]])
+                .expect("Chunk right down (+x,-y)")
+                .get_edge(Edge::LeftUp)
+        };
+
+        let right_up = {
+            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]])
+                .expect("Chunk right up (+x,+y)")
+                .get_edge(Edge::LeftDown)
+        };
+
+        let down_back = {
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]-1, chunk_coord[2]-1])
+                .expect("Chunk down back (-y,-z)")
+                .get_edge(Edge::UpFront)
+        };
+
+        let down_front = {
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]-1, chunk_coord[2]+1])
+                .expect("Chunk down front (-y,+z)")
+                .get_edge(Edge::UpBack)
+        };
+
+        let up_back = {
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]+1, chunk_coord[2]-1])
+                .expect("Chunk up back (+y,-z)")
+                .get_edge(Edge::DownFront)
+        };
+
+        let up_front = {
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]+1, chunk_coord[2]+1])
+                .expect("Chunk up front (+y,+z)")
+                .get_edge(Edge::DownBack)
+        };
+
+        let mut corners: u8 = 0;
+
+        // Left Down Back
+        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]-1])
+            .expect("Chunk left down back (-x,-y,-z)")
+            .get_corner(Corner::RightUpFront) {
+                corners |= 1 << 0;
+            }
+
+        // Left Down Front
+        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]+1])
+            .expect("Chunk left down front (-x,-y,+z)")
+            .get_corner(Corner::RightUpBack) {
+                corners |= 1 << 1;
+            }
+
+        // Left Up Back
+        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]-1])
+            .expect("Chunk left up back (-x,+y,-z)")
+            .get_corner(Corner::RightDownFront) {
+                corners |= 1 << 2;
+            }
+
+        // Left Up Front
+        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]+1])
+            .expect("Chunk left up front (-x,+y,+z)")
+            .get_corner(Corner::RightDownBack) {
+                corners |= 1 << 3;
+            }
+
+        // Right Down Back
+        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]-1])
+            .expect("Chunk right down back (+x,-y,-z)")
+            .get_corner(Corner::LeftUpFront) {
+                corners |= 1 << 4;
+            }
+
+        // Right Down Front
+        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]+1])
+            .expect("Chunk right down front (+x,-y,+z)")
+            .get_corner(Corner::LeftUpBack) {
+                corners |= 1 << 5;
+            }
+
+        // Right Up Back
+        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]-1])
+            .expect("Chunk right up back (+x,+y,-z)")
+            .get_corner(Corner::LeftDownFront) {
+                corners |= 1 << 6;
+            }
+
+        // Right Up Front
+        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]+1])
+            .expect("Chunk right up front (+x,+y,+z)")
+            .get_corner(Corner::LeftDownBack) {
+                corners |= 1 << 7;
+            }
 
         ChunkBorders {
             up,
@@ -129,6 +254,19 @@ impl World {
             right,
             front,
             back,
+            left_back,
+            left_front,
+            right_back,
+            right_front,
+            left_down,
+            left_up,
+            right_down,
+            right_up,
+            down_back,
+            down_front,
+            up_back,
+            up_front,
+            corners
         }
     }
 
