@@ -54,6 +54,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let result = object_color.xyz + (ambient_color * diffuse_color);
 
-    //return vec4<f32>(result, object_color.a);
-    return object_color;
+    return vec4<f32>(result, object_color.a);
+    //return object_color;
 }

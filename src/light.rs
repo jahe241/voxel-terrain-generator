@@ -14,7 +14,7 @@ impl Default for LightUniform {
         Self {
             position: [0f32, 100f32, 0f32],
             padding: 0,
-            color: [1f32, 1f32, 1f32],
+            color: [0.5f32, 0.5f32, 0.5f32],
             padding2: 0,
         }
     }
