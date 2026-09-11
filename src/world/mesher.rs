@@ -333,8 +333,6 @@ impl ChunkMesh {
                 HashMap::new();
             let mut front_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
                 HashMap::new();
-            let mut vertex_ao_back = [0f32; 4];
-            let mut vertex_ao_front = [0f32; 4];
             for z in 0..CHUNK_SIZE_USIZE {
                 for y in 0..CHUNK_SIZE_USIZE {
                     let m = x_bits_by_block_type[block_type_idx][z][y];
@@ -360,39 +358,51 @@ impl ChunkMesh {
                         if front_without_ao & 1u32 << x != 0 {
                             // Front Left Down Corner
                             let mut front_ao = [0u8; 4];
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 + 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1) as u8;
-                            vertex_ao_front[0] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 + 1);
+                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             front_ao[0] = ao_count;
 
                             // Front Right Down Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 + 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1) as u8;
-                            vertex_ao_front[1] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 + 1);
+                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             front_ao[1] = ao_count;
 
                             // Front Right Up Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 + 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1) as u8;
-                            vertex_ao_front[2] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 + 1);
+                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             front_ao[2] = ao_count;
 
                             // Front Left Up Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 + 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1) as u8;
-                            vertex_ao_front[3] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 + 1);
+                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             front_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(front_ao);
@@ -406,39 +416,51 @@ impl ChunkMesh {
                         if back_without_ao & 1u32 << x != 0 {
                             let mut back_ao = [0u8; 4];
                             // Back Left Down Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 - 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1) as u8;
-                            vertex_ao_back[0] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 - 1);
+                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             back_ao[0] = ao_count;
 
                             // Back Left Up Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 - 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1) as u8;
-                            vertex_ao_back[1] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 - 1);
+                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             back_ao[1] = ao_count;
 
                             // Back Right Up Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 - 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1) as u8;
-                            vertex_ao_back[2] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 - 1);
+                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             back_ao[2] = ao_count;
 
                             // Back Right Down Corner
-                            ao_count = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1)
-                                as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 - 1)
-                                    as u8
-                                + padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1) as u8;
-                            vertex_ao_back[3] = AO_LUT[ao_count as usize];
+                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1);
+                            let corner =
+                                padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 - 1);
+                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             back_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(back_ao);
@@ -517,24 +539,44 @@ impl ChunkMesh {
                         if right_without_ao & 1u32 << y != 0 {
                             let mut right_ao = [0u8; 4];
                             // Right Down Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             right_ao[0] = ao_count;
                             // Right Down Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             right_ao[1] = ao_count;
                             // Right Up Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             right_ao[2] = ao_count;
                             // Right Up Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             right_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(right_ao);
@@ -546,25 +588,45 @@ impl ChunkMesh {
                         }
                         if left_without_ao & 1u32 << y != 0 {
                             let mut left_ao = [0u8; 4];
-                            // Right Down Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1) as u8;
+                            // Left Down Back Corner
+                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             left_ao[0] = ao_count;
                             // Left Down Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             left_ao[1] = ao_count;
-                            // Right Up Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1) as u8;
+                            // Left Up Front Corner
+                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             left_ao[2] = ao_count;
-                            // Right Up Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1) as u8;
+                            // Left Up Back Corner
+                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             left_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(left_ao);
@@ -644,24 +706,44 @@ impl ChunkMesh {
                         if up_without_ao & 1u32 << z != 0 {
                             let mut ao_up = [0u8; 4];
                             // Up Left Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_up[0] = ao_count;
                             // Up Left Front
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_up[1] = ao_count;
                             // Up Right Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_up[2] = ao_count;
                             // Up Right Back Front
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_up[3] = ao_count;
 
                             let packed_ao = pack_ao(ao_up);
@@ -674,24 +756,44 @@ impl ChunkMesh {
                         if down_without_ao & 1u32 << z != 0 {
                             let mut ao_down = [0u8; 4];
                             // Down Left Back Corner
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_down[0] = ao_count;
                             // Down Right Back Front
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_down[1] = ao_count;
                             // Down Right Front Corner
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1);
+                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_down[2] = ao_count;
                             // Down Left Front
-                            ao_count = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1) as u8
-                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8;
+                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1);
+                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1);
+                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
+                            ao_count = if side1 && side2 {
+                                3
+                            } else {
+                                side1 as u8 + side2 as u8 + corner as u8
+                            };
                             ao_down[3] = ao_count;
 
                             let packed_ao = pack_ao(ao_down);
