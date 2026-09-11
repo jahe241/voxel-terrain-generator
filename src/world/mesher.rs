@@ -329,12 +329,10 @@ impl ChunkMesh {
         // Z faces: slice = z, rows = y, bits = x
         // voxel(coord) = (bit, row, slice), width spans x, height spans y
         for block_type_idx in 0..BLOCK_TYPES {
-            let mut back = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
             let mut back_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
                 HashMap::new();
             let mut front_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
                 HashMap::new();
-            let mut front = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
             let mut vertex_ao_back = [0f32; 4];
             let mut vertex_ao_front = [0f32; 4];
             for z in 0..CHUNK_SIZE_USIZE {
@@ -398,7 +396,9 @@ impl ChunkMesh {
                             front_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(front_ao);
-                            let mut current = *front_map.get(&ao_packed).unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
+                            let mut current = *front_map
+                                .get(&ao_packed)
+                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
                             current[z][y] |= 1u32 << x;
                             front_map.insert(ao_packed, current);
                         }
@@ -442,10 +442,11 @@ impl ChunkMesh {
                             back_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(back_ao);
-                            let mut current = *back_map.get(&ao_packed).unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
+                            let mut current = *back_map
+                                .get(&ao_packed)
+                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
                             current[z][y] |= 1u32 << x;
                             back_map.insert(ao_packed, current);
-
                         }
                     }
                 }
@@ -487,8 +488,10 @@ impl ChunkMesh {
         // X faces: slice = x, rows = z, bits = y
         // voxel(coord) = (slice, bit, row), width spans y, height spans z
         for t in 0..BLOCK_TYPES {
-            let mut left = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-            let mut right = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+            let mut left_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
+                HashMap::new();
+            let mut right_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
+                HashMap::new();
             for x in 0..CHUNK_SIZE_USIZE {
                 for z in 0..CHUNK_SIZE_USIZE {
                     let m = y_bits_by_block_type[t][x][z];
@@ -502,35 +505,109 @@ impl ChunkMesh {
                     } else {
                         y_bits_any_solid_block_type[x + 1][z]
                     };
-                    left[x][z] = m & !prev;
-                    right[x][z] = m & !next;
+                    let left_without_ao = m & !prev;
+                    let right_without_ao = m & !next;
+
+                    for y in 0..CHUNK_SIZE {
+                        let x_cast = x as i32;
+                        let y_cast = y as i32;
+                        let z_cast = z as i32;
+
+                        let mut ao_count: u8;
+                        if right_without_ao & 1u32 << y != 0 {
+                            let mut right_ao = [0u8; 4];
+                            // Right Down Front Corner
+                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1) as u8;
+                            right_ao[0] = ao_count;
+                            // Right Down Back Corner
+                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1) as u8;
+                            right_ao[1] = ao_count;
+                            // Right Up Back Corner
+                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1) as u8;
+                            right_ao[2] = ao_count;
+                            // Right Up Front Corner
+                            ao_count = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1) as u8
+                                + padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1) as u8;
+                            right_ao[3] = ao_count;
+
+                            let ao_packed = pack_ao(right_ao);
+                            let mut current = *right_map
+                                .get(&ao_packed)
+                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
+                            current[x][z] |= 1u32 << y;
+                            right_map.insert(ao_packed, current);
+                        }
+                        if left_without_ao & 1u32 << y != 0 {
+                            let mut left_ao = [0u8; 4];
+                            // Right Down Back Corner
+                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1) as u8;
+                            left_ao[0] = ao_count;
+                            // Left Down Front Corner
+                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1) as u8;
+                            left_ao[1] = ao_count;
+                            // Right Up Front Corner
+                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1) as u8;
+                            left_ao[2] = ao_count;
+                            // Right Up Back Corner
+                            ao_count = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1) as u8
+                                + padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1) as u8;
+                            left_ao[3] = ao_count;
+
+                            let ao_packed = pack_ao(left_ao);
+                            let mut current = *left_map
+                                .get(&ao_packed)
+                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
+                            current[x][z] |= 1u32 << y;
+                            left_map.insert(ao_packed, current);
+                        }
+                    }
                 }
             }
             for chunk_x in 0..CHUNK_SIZE_USIZE {
-                greedy_merge(&mut left[chunk_x], |r, b, w, h| {
-                    emit(
-                        Facing::Left,
-                        chunk_x as u32,
-                        b,
-                        r as u32,
-                        w,
-                        h,
-                        block_type[t].get_color(),
-                        [1f32; 4],
-                    );
-                });
-                greedy_merge(&mut right[chunk_x], |r, b, w, h| {
-                    emit(
-                        Facing::Right,
-                        chunk_x as u32,
-                        b,
-                        r as u32,
-                        w,
-                        h,
-                        block_type[t].get_color(),
-                        [1f32; 4],
-                    );
-                });
+                for (ao_sig, voxels) in left_map.iter_mut() {
+                    let ao = unpack_ao(*ao_sig);
+                    greedy_merge(&mut voxels[chunk_x], |r, b, w, h| {
+                        emit(
+                            Facing::Left,
+                            chunk_x as u32,
+                            b,
+                            r as u32,
+                            w,
+                            h,
+                            block_type[t].get_color(),
+                            ao,
+                        );
+                    });
+                }
+                for (ao_sig, voxels) in right_map.iter_mut() {
+                    let ao = unpack_ao(*ao_sig);
+                    greedy_merge(&mut voxels[chunk_x], |r, b, w, h| {
+                        emit(
+                            Facing::Right,
+                            chunk_x as u32,
+                            b,
+                            r as u32,
+                            w,
+                            h,
+                            block_type[t].get_color(),
+                            ao
+                        );
+                    });
+                }
             }
         }
 
