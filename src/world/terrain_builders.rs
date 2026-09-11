@@ -9,7 +9,7 @@ use crate::{
 
 pub const STONE_HEIGHT: u32 = 10;
 
-pub const PERLIN_FREQUENCY: f64 = 0.1f64;
+pub const PERLIN_FREQUENCY: f64 = 0.01f64;
 
 pub struct TerrainPerlinBuilder {}
 

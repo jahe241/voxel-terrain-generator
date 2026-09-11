@@ -36,6 +36,7 @@ fn vs_main(
     out.world_normal = vertex.normal;
     out.world_position = vertex.position;
     out.color = vertex.color * vertex.ao_value;
+
     return out;
 }
 
