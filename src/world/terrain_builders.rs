@@ -4,7 +4,7 @@ use noise::NoiseFn;
 
 use crate::{
     voxel::VoxelType,
-    world::chunk::{CELL_COUNT, CHUNK_SIZE, Chunk, ChunkCoord},
+    world::chunk::{CHUNK_VOXEL_COUNT, CHUNK_SIZE, Chunk, ChunkCoord},
 };
 
 pub const STONE_HEIGHT: u32 = 10;
@@ -20,7 +20,7 @@ impl TerrainPerlinBuilder {
         time_sender: Option<mpsc::Sender<f64>>,
     ) -> Chunk {
         let before = Instant::now();
-        let mut chunk_data = [VoxelType::Air; CELL_COUNT as usize];
+        let mut chunk_data = [VoxelType::Air; CHUNK_VOXEL_COUNT as usize];
         for x_chunk in 0..CHUNK_SIZE {
             for z_chunk in 0..CHUNK_SIZE {
                 let x_world = x_chunk as i32 + (chunk_coord[0] * CHUNK_SIZE as i32);

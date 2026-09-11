@@ -7,13 +7,8 @@ pub const CHUNK_Y_MIN: i32 = -5;
 
 pub const GENERATION_BUDGET: usize = 32;
 
-pub struct PaddedVoxels {
-
-}
-
 use crate::ui::DevUI;
 use crate::voxel::{Corner, Edge};
-use crate::world::chunk;
 use crate::{
     camera::Camera,
     ui::UICommand,

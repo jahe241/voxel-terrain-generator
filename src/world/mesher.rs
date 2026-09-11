@@ -299,7 +299,7 @@ impl ChunkMesh {
             )
                 .into();
             let (mut face_vertices, face_indices) =
-                Voxel::vertices_side_sized(face, &world_position, w, h, vertices.len() as u32);
+                Voxel::vertices_side_sized(face, &world_position, w, h, vertices.len() as u32, [1.0; 4]);
             for v in face_vertices.iter_mut() {
                 v.color = color;
             }

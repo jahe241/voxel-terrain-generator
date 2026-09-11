@@ -1,27 +1,36 @@
 use crate::voxel::{Corner, Edge, Facing, VoxelType};
 
 pub const CHUNK_SIZE: u32 = 32;
-pub const CELL_COUNT: u32 = CHUNK_SIZE * CHUNK_SIZE * CHUNK_SIZE;
+pub const CHUNK_VOXEL_COUNT: u32 = CHUNK_SIZE.pow(3);
+
+pub const CHUNK_PADDING: u8 = 2;
+pub const PADDED_CHUNK_VOXEL_COUNT: u64 = (CHUNK_SIZE as u64 + CHUNK_PADDING as u64).pow(3);
+pub const PADDED_CHUNK_BITMAP_ARRAY_LEN: usize = 615; // (PADDED_CHUNK_VOXEL_COUNT / 64).round_up
+pub const PADDED_CHUNK_SIZE: u64 = CHUNK_SIZE as u64 + CHUNK_PADDING as u64;
 
 pub type ChunkCoord = [i32; 3];
 
 pub struct ChunkBorders {
     pub up: [u32; CHUNK_SIZE as usize], // y=chunk_y+1, rows = x, bits = z
     pub down: [u32; CHUNK_SIZE as usize], // y=chunk_y-1, rows = x, bits = z
-    pub left: [u32; CHUNK_SIZE as usize], // x=chunk_x-1, rows = z, bits = x
-    pub right: [u32; CHUNK_SIZE as usize], // x=chunk_x+1, rows = z, bits = x
+
+    pub left: [u32; CHUNK_SIZE as usize], // x=chunk_x-1, rows = z, bits = y
+    pub right: [u32; CHUNK_SIZE as usize], // x=chunk_x+1, rows = z, bits = y
+
     pub front: [u32; CHUNK_SIZE as usize], // z=chunk-1, rows = y, bits = x
-    pub back: [u32; CHUNK_SIZE as usize], // z=chunk-1, rows = y, bits = x
+    pub back: [u32; CHUNK_SIZE as usize],  // z=chunk-1, rows = y, bits = x
 
     // bit index = position along the line's free axis.
     pub left_back: u32,  // line along Y at (x=-1, z=-1), bit = y
     pub left_front: u32, // line along Y at (x=-1, z=+S), bit = y
     pub right_back: u32, // ...
     pub right_front: u32,
+
     pub left_down: u32, // line along Z at (x=-1, y=-1), bit = z
     pub left_up: u32,
     pub right_down: u32,
     pub right_up: u32,
+
     pub down_back: u32, // line along X at (y=-1, z=-1), bit = x
     pub down_front: u32,
     pub up_back: u32,
@@ -34,12 +43,12 @@ pub struct ChunkBorders {
 
 #[derive(Clone, Debug)]
 pub struct Chunk {
-    pub voxel: Box<[VoxelType; CELL_COUNT as usize]>,
+    pub voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>,
     pub coord: ChunkCoord,
 }
 
 impl Chunk {
-    pub fn new(voxel: Box<[VoxelType; CELL_COUNT as usize]>, coord: ChunkCoord) -> Self {
+    pub fn new(voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>, coord: ChunkCoord) -> Self {
         Self { voxel, coord }
     }
 
@@ -69,7 +78,7 @@ impl Chunk {
     }
 
     pub fn new_flat() -> Self {
-        let mut voxel = Box::new([VoxelType::Air; CELL_COUNT as usize]);
+        let mut voxel = Box::new([VoxelType::Air; CHUNK_VOXEL_COUNT as usize]);
         for x in 0..CHUNK_SIZE {
             for y in 0..CHUNK_SIZE {
                 for z in 0..CHUNK_SIZE {
@@ -282,9 +291,6 @@ impl Chunk {
                 }
                 ret
             }
-            _ => {
-                panic!("Wrong Combination of facings")
-            }
         }
     }
 
@@ -301,6 +307,146 @@ impl Chunk {
             Corner::LeftUpFront => self.get(0, CHUNK_SIZE - 1, CHUNK_SIZE - 1).is_solid(),
             Corner::LeftUpBack => self.get(0, CHUNK_SIZE - 1, 0).is_solid(),
         }
+    }
+}
+
+pub struct PaddedChunk {
+    pub voxels: Box<[u64; PADDED_CHUNK_BITMAP_ARRAY_LEN]>, // 1 bit per voxel, 1=solid, 0=air
+}
+
+impl PaddedChunk {
+    pub fn new() -> Self {
+        Self {
+            voxels: Box::new([0u64; PADDED_CHUNK_BITMAP_ARRAY_LEN]),
+        }
+    }
+
+    fn set(&mut self, x: i32, y: i32, z: i32) {
+        let padded_x = (x + 1) as u64;
+        let padded_y = (y + 1) as u64;
+        let padded_z = (z + 1) as u64;
+
+        let linear = (padded_y * PADDED_CHUNK_SIZE + padded_z) * PADDED_CHUNK_SIZE + padded_x;
+        let word = linear / 64;
+        let bit = linear % 64;
+
+        self.voxels[word as usize] |= 1u64 << bit;
+    }
+
+    pub fn from_chunk_and_borders(chunk: &Chunk, chunk_borders: &ChunkBorders) -> Self {
+        let mut padded_chunk = PaddedChunk::new();
+
+        // Inside chunk
+        for x in 0..CHUNK_SIZE {
+            for y in 0..CHUNK_SIZE {
+                for z in 0..CHUNK_SIZE {
+                    if chunk.get(x, y, z).is_solid() {
+                        padded_chunk.set(x as i32, y as i32, z as i32);
+                    }
+                }
+            }
+        }
+        // Adjecent Chunk Sides
+        for x in 0..CHUNK_SIZE {
+            for z in 0..CHUNK_SIZE {
+                if chunk_borders.up[x as usize] & 1u32 << z != 0 {
+                    padded_chunk.set(x as i32, CHUNK_SIZE as i32, z as i32);
+                }
+                if chunk_borders.down[x as usize] & 1u32 << z != 0 {
+                    padded_chunk.set(x as i32, -1, z as i32);
+                }
+            }
+        }
+        for z in 0..CHUNK_SIZE {
+            for y in 0..CHUNK_SIZE {
+                if chunk_borders.left[z as usize] & 1u32 << y != 0 {
+                    padded_chunk.set(-1, y as i32, z as i32);
+                }
+                if chunk_borders.right[z as usize] & 1u32 << y != 0 {
+                    padded_chunk.set(CHUNK_SIZE as i32, y as i32, z as i32);
+                }
+            }
+        }
+        for y in 0..CHUNK_SIZE {
+            for x in 0..CHUNK_SIZE {
+                if chunk_borders.front[y as usize] & 1u32 << x != 0 {
+                    padded_chunk.set(x as i32, y as i32, CHUNK_SIZE as i32);
+                }
+                if chunk_borders.back[y as usize] & 1u32 << x != 0 {
+                    padded_chunk.set(x as i32, y as i32, -1);
+                }
+            }
+        }
+        // Adjecent Chunk Edges
+        for y in 0..CHUNK_SIZE {
+            if chunk_borders.left_back & 1u32 << y != 0 {
+                padded_chunk.set(-1, y as i32, -1);
+            }
+            if chunk_borders.left_front & 1u32 << y != 0 {
+                padded_chunk.set(-1, y as i32, CHUNK_SIZE as i32);
+            }
+            if chunk_borders.right_back & 1u32 << y != 0 {
+                padded_chunk.set(CHUNK_SIZE as i32, y as i32, -1);
+            }
+            if chunk_borders.right_front & 1u32 << y != 0 {
+                padded_chunk.set(CHUNK_SIZE as i32, y as i32, CHUNK_SIZE as i32);
+            }
+        }
+        for z in 0..CHUNK_SIZE {
+            if chunk_borders.left_down & 1u32 << z != 0 {
+                padded_chunk.set(-1, -1, z as i32);
+            }
+            if chunk_borders.left_up & 1u32 << z != 0 {
+                padded_chunk.set(-1, CHUNK_SIZE as i32, z as i32);
+            }
+            if chunk_borders.right_down & 1u32 << z != 0 {
+                padded_chunk.set(CHUNK_SIZE as i32, -1, z as i32);
+            }
+            if chunk_borders.right_up & 1u32 << z != 0 {
+                padded_chunk.set(CHUNK_SIZE as i32, CHUNK_SIZE as i32, z as i32);
+            }
+        }
+        for x in 0..CHUNK_SIZE {
+            if chunk_borders.down_back & 1u32 << x != 0 {
+                padded_chunk.set(x as i32, -1, -1);
+            }
+            if chunk_borders.down_front & 1u32 << x != 0 {
+                padded_chunk.set(x as i32, -1, CHUNK_SIZE as i32);
+            }
+            if chunk_borders.up_back & 1u32 << x != 0 {
+                padded_chunk.set(x as i32, CHUNK_SIZE as i32, -1);
+            }
+            if chunk_borders.up_front & 1u32 << x != 0 {
+                padded_chunk.set(x as i32, CHUNK_SIZE as i32, CHUNK_SIZE as i32);
+            }
+        }
+        // Adjecent Chunk Corners
+        if chunk_borders.corners << 0 & 1u8 != 0 {
+            padded_chunk.set(-1, -1, -1);
+        }
+        if chunk_borders.corners << 1 & 1u8 != 0 {
+            padded_chunk.set(-1, -1, CHUNK_SIZE as i32);
+        }
+        if chunk_borders.corners << 2 & 1u8 != 0 {
+            padded_chunk.set(-1, CHUNK_SIZE as i32, -1);
+        }
+        if chunk_borders.corners << 3 & 1u8 != 0 {
+            padded_chunk.set(-1, CHUNK_SIZE as i32, CHUNK_SIZE as i32);
+        }
+        if chunk_borders.corners << 4 & 1u8 != 0 {
+            padded_chunk.set(CHUNK_SIZE as i32, -1, -1);
+        }
+        if chunk_borders.corners << 5 & 1u8 != 0 {
+            padded_chunk.set(CHUNK_SIZE as i32, -1, CHUNK_SIZE as i32);
+        }
+        if chunk_borders.corners << 6 & 1u8 != 0 {
+            padded_chunk.set(CHUNK_SIZE as i32, CHUNK_SIZE as i32, -1);
+        }
+        if chunk_borders.corners << 6 & 1u8 != 0 {
+            padded_chunk.set(CHUNK_SIZE as i32, CHUNK_SIZE as i32, CHUNK_SIZE as i32);
+        }
+
+        padded_chunk
     }
 }
 
