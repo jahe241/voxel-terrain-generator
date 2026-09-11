@@ -16,6 +16,7 @@ struct VertexInput {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) color: vec3<f32>,
+    @location(3) ao_value: f32,
 };
 
 struct VertexOutput {
@@ -34,7 +35,7 @@ fn vs_main(
     out.clip_position = camera.view_proj * vec4<f32>(vertex.position, 1.0);
     out.world_normal = vertex.normal;
     out.world_position = vertex.position;
-    out.color = vertex.color;
+    out.color = vertex.color * vertex.ao_value;
     return out;
 }
 

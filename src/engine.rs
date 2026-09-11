@@ -78,7 +78,7 @@ impl Engine {
     pub fn update(&mut self, delta: Duration) {
         self.camera_res
             .camera_controller
-            .update_camera(&mut self.camera_res.camera, delta);
+            .update_camera(&mut self.camera_res.camera, delta, Some(&self.ui_sender));
 
         self.world
             .update(&self.camera_res.camera, &self.thread_pool);

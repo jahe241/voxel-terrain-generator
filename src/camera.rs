@@ -1,8 +1,10 @@
-use std::{f32::consts::FRAC_PI_2, time::Duration};
+use std::{f32::consts::FRAC_PI_2, sync::mpsc, time::Duration};
 
 use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, perspective};
 use wgpu::util::DeviceExt;
 use winit::{dpi::PhysicalPosition, event::*, keyboard::KeyCode};
+
+use crate::ui::{DevUI, UICommand};
 
 #[rustfmt::skip]
 pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::from_cols(
@@ -142,7 +144,12 @@ impl CameraController {
         }
     }
 
-    pub fn update_camera(&mut self, camera: &mut Camera, dt: Duration) {
+    pub fn update_camera(
+        &mut self,
+        camera: &mut Camera,
+        dt: Duration,
+        ui_sender: Option<&mpsc::Sender<UICommand>>,
+    ) {
         let dt = dt.as_secs_f32();
 
         let (yaw_sin, yaw_cos) = camera.yaw.0.sin_cos();
@@ -158,6 +165,15 @@ impl CameraController {
         let scrollward =
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
 
+        if let Some(sender) = ui_sender {
+            DevUI::send_command(
+                sender,
+                UICommand::Message(
+                    "Camera Look Vector".to_string(),
+                    format!("({:.2}, {:.2}, {:.2})", scrollward.x, scrollward.y, scrollward.z),
+                ),
+            );
+        }
 
         camera.position = camera.position + (scrollward * self.scroll * dt * self.speed);
         self.scroll = 0.0;

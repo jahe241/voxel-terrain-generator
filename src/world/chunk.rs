@@ -448,6 +448,23 @@ impl PaddedChunk {
 
         padded_chunk
     }
+
+    pub fn is_solid(&self, x: i32, y: i32, z: i32) -> bool {
+        assert!(x >= -1 && x <= CHUNK_SIZE as i32);
+        assert!(y >= -1 && y <= CHUNK_SIZE as i32);
+        assert!(z >= -1 && z <= CHUNK_SIZE as i32);
+
+        let padded_x = (x + 1) as u64;
+        let padded_y = (y + 1) as u64;
+        let padded_z = (z + 1) as u64;
+
+        let linear = (padded_y * PADDED_CHUNK_SIZE + padded_z) * PADDED_CHUNK_SIZE + padded_x;
+        let word = linear / 64;
+        let bit = linear % 64;
+
+        // Is the bit set?
+        self.voxels[word as usize] & 1u64 << bit != 0
+    }
 }
 
 #[cfg(test)]
