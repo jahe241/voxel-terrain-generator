@@ -406,11 +406,13 @@ impl ChunkMesh {
                             front_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(front_ao);
-                            let mut current = *front_map
-                                .get(&ao_packed)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[z][y] |= 1u32 << x;
-                            front_map.insert(ao_packed, current);
+                            if let Some(current) = front_map.get_mut(&ao_packed) {
+                                current[z][y] |= 1u32 << x;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[z][y] |= 1u32 << x;
+                                front_map.insert(ao_packed, current);
+                            }
                         }
 
                         if back_without_ao & 1u32 << x != 0 {
@@ -464,11 +466,13 @@ impl ChunkMesh {
                             back_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(back_ao);
-                            let mut current = *back_map
-                                .get(&ao_packed)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[z][y] |= 1u32 << x;
-                            back_map.insert(ao_packed, current);
+                            if let Some(current) = back_map.get_mut(&ao_packed) {
+                                current[z][y] |= 1u32 << x;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[z][y] |= 1u32 << x;
+                                back_map.insert(ao_packed, current);
+                            }
                         }
                     }
                 }
@@ -580,11 +584,13 @@ impl ChunkMesh {
                             right_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(right_ao);
-                            let mut current = *right_map
-                                .get(&ao_packed)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[x][z] |= 1u32 << y;
-                            right_map.insert(ao_packed, current);
+                            if let Some(current) = right_map.get_mut(&ao_packed) {
+                                current[x][z] |= 1u32 << y;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[x][z] |= 1u32 << y;
+                                right_map.insert(ao_packed, current);
+                            }
                         }
                         if left_without_ao & 1u32 << y != 0 {
                             let mut left_ao = [0u8; 4];
@@ -630,11 +636,13 @@ impl ChunkMesh {
                             left_ao[3] = ao_count;
 
                             let ao_packed = pack_ao(left_ao);
-                            let mut current = *left_map
-                                .get(&ao_packed)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[x][z] |= 1u32 << y;
-                            left_map.insert(ao_packed, current);
+                            if let Some(current) = left_map.get_mut(&ao_packed) {
+                                current[x][z] |= 1u32 << y;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[x][z] |= 1u32 << y;
+                                left_map.insert(ao_packed, current);
+                            }
                         }
                     }
                 }
@@ -746,12 +754,14 @@ impl ChunkMesh {
                             };
                             ao_up[3] = ao_count;
 
-                            let packed_ao = pack_ao(ao_up);
-                            let mut current = *up_map
-                                .get(&packed_ao)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[y][x] |= 1u32 << z;
-                            up_map.insert(packed_ao, current);
+                            let ao_packed = pack_ao(ao_up);
+                            if let Some(current) = up_map.get_mut(&ao_packed) {
+                                current[y][x] |= 1u32 << z;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[y][x] |= 1u32 << z;
+                                up_map.insert(ao_packed, current);
+                            }
                         }
                         if down_without_ao & 1u32 << z != 0 {
                             let mut ao_down = [0u8; 4];
@@ -796,12 +806,14 @@ impl ChunkMesh {
                             };
                             ao_down[3] = ao_count;
 
-                            let packed_ao = pack_ao(ao_down);
-                            let mut current = *down_map
-                                .get(&packed_ao)
-                                .unwrap_or(&[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]);
-                            current[y][x] |= 1u32 << z;
-                            down_map.insert(packed_ao, current);
+                            let ao_packed = pack_ao(ao_down);
+                            if let Some(current) = down_map.get_mut(&ao_packed) {
+                                current[y][x] |= 1u32 << z;
+                            } else {
+                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
+                                current[y][x] |= 1u32 << z;
+                                down_map.insert(ao_packed, current);
+                            }
                         }
                     }
                 }
