@@ -893,10 +893,21 @@ fn greedy_merge(
     }
 }
 
+/**
+ * Takes the ao count of a face and packs it into a 8 bit signature.
+ * As a ao count for a single corner of the face cannot go above 3, each corner occupies 2 bits
+ * | 1| 2| 3| 4|
+ * |00|00|00|00|
+ */
 fn pack_ao(c: [u8; 4]) -> u8 {
     c[0] | c[1] << 2 | c[2] << 4 | c[3] << 6
 }
 
+/**
+ * Unpacks the given ao signature into the [f32; 4] array of ao values.
+ * It first reverses the process of pack_ao. This gives us the indices [0..=3] for the AO_LUT value.
+ * With the derived indices the [f32; 4] array is constructed.
+ */
 fn unpack_ao(sig: u8) -> [f32; 4] {
     [
         AO_LUT[((sig >> 0) & 3) as usize],
