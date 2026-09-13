@@ -316,6 +316,7 @@ impl Voxel {
         world_position: &WorldPosition,
         width: u32,
         height: u32,
+        color: [f32; 3],
         corner_ao: [f32; 4],
     ) -> (Vec<Vertex>, Vec<u32>) {
         let mut vertices: Vec<Vertex>;
@@ -361,6 +362,8 @@ impl Voxel {
             vertex.position[0] += world_position.x;
             vertex.position[1] += world_position.y;
             vertex.position[2] += world_position.z;
+
+            vertex.color = color;
         }
 
         (vertices, indices)

@@ -5,12 +5,8 @@ use std::{
 };
 
 use crate::{
-    voxel::{
-        AO_LUT, AO_LUT_LEN, Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition,
-    },
-    world::chunk::{
-        CHUNK_SIZE, CHUNK_SIZE_USIZE, Chunk, ChunkBorders, PADDED_CHUNK_SIZE, PaddedChunk,
-    },
+    voxel::{AO_LUT, Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition},
+    world::chunk::{CHUNK_SIZE, CHUNK_SIZE_USIZE, Chunk, ChunkBorders, PaddedChunk},
 };
 
 #[derive(Clone, Debug)]
@@ -265,607 +261,6 @@ impl ChunkMesh {
         ChunkMesh { vertices, indices }
     }
 
-    pub fn mesh_chunk_greedy(
-        chunk: &Chunk,
-        chunk_borders: ChunkBorders,
-        time_channel: Option<mpsc::Sender<f64>>,
-    ) -> Self {
-        let before = Instant::now();
-        let mut vertices: Vec<Vertex> = Vec::new();
-        let mut indices: Vec<u32> = Vec::new();
-        const CHUNK_SIZE_USIZE: usize = CHUNK_SIZE as usize;
-        const BLOCK_TYPES: usize = 2;
-        let block_type = [VoxelType::Dirt, VoxelType::Stone];
-        let padded_chunk = PaddedChunk::from_chunk_and_borders(chunk, &chunk_borders);
-
-        let mut x_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][z][y], bit = x  (for Z faces)
-        let mut y_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][x][z], bit = y  (for X faces)
-        let mut z_bits_by_block_type = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; BLOCK_TYPES]; // [t][y][x], bit = z  (for Y faces)
-        let mut x_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [z][y], bit = x
-        let mut y_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [x][z], bit = y
-        let mut z_bits_any_solid_block_type = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; // [y][x], bit = z
-
-        for z in 0..CHUNK_SIZE {
-            for y in 0..CHUNK_SIZE {
-                for x in 0..CHUNK_SIZE {
-                    let vt = chunk.get(x, y, z);
-                    if vt.is_solid() {
-                        let t: u32 = vt.into();
-                        // Minus one bc VoxelType::Air == 0
-                        let t = (t - 1u32) as usize;
-                        assert!(t < BLOCK_TYPES);
-                        x_bits_by_block_type[t][z as usize][y as usize] |= 1 << x;
-                        y_bits_by_block_type[t][x as usize][z as usize] |= 1 << y;
-                        z_bits_by_block_type[t][y as usize][x as usize] |= 1 << z;
-                        x_bits_any_solid_block_type[z as usize][y as usize] |= 1 << x;
-                        y_bits_any_solid_block_type[x as usize][z as usize] |= 1 << y;
-                        z_bits_any_solid_block_type[y as usize][x as usize] |= 1 << z;
-                    }
-                }
-            }
-        }
-        let mut emit = |face: Facing,
-                        x: u32,
-                        y: u32,
-                        z: u32,
-                        w: u32,
-                        h: u32,
-                        color: [f32; 3],
-                        ao_values: [f32; 4]| {
-            let world_position: WorldPosition = (
-                (x as i32 + chunk.coord[0] * CHUNK_SIZE as i32) as f32,
-                (y as i32 + chunk.coord[1] * CHUNK_SIZE as i32) as f32,
-                (z as i32 + chunk.coord[2] * CHUNK_SIZE as i32) as f32,
-            )
-                .into();
-            let (mut face_vertices, face_indices) = Voxel::vertices_side_sized(
-                face,
-                &world_position,
-                w,
-                h,
-                vertices.len() as u32,
-                ao_values,
-            );
-            for v in face_vertices.iter_mut() {
-                v.color = color;
-            }
-            vertices.extend(face_vertices);
-            indices.extend(face_indices);
-        };
-        // Z faces: slice = z, rows = y, bits = x
-        // voxel(coord) = (bit, row, slice), width spans x, height spans y
-        for block_type_idx in 0..BLOCK_TYPES {
-            let mut back_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            let mut front_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            for z in 0..CHUNK_SIZE_USIZE {
-                for y in 0..CHUNK_SIZE_USIZE {
-                    let m = x_bits_by_block_type[block_type_idx][z][y];
-                    let prev = if z == 0 {
-                        chunk_borders.back[y]
-                    } else {
-                        x_bits_any_solid_block_type[z - 1][y]
-                    };
-                    let next = if z == CHUNK_SIZE_USIZE - 1 {
-                        chunk_borders.front[y]
-                    } else {
-                        x_bits_any_solid_block_type[z + 1][y]
-                    };
-
-                    let back_without_ao = m & !prev;
-                    let front_without_ao = m & !next;
-
-                    // These are the ao values for the vertices of this quad
-                    // Look at voxel.rs const VOXEL, which index corresponds to which vertex
-                    for x in 0..CHUNK_SIZE_USIZE {
-                        let mut ao_count;
-                        // Only AO Check when face should be drawn
-                        if front_without_ao & 1u32 << x != 0 {
-                            // Front Left Down Corner
-                            let mut front_ao = [0u8; 4];
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 + 1);
-                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            front_ao[0] = ao_count;
-
-                            // Front Right Down Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 + 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 + 1);
-                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            front_ao[1] = ao_count;
-
-                            // Front Right Up Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 + 1);
-                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            front_ao[2] = ao_count;
-
-                            // Front Left Up Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 + 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 + 1);
-                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            front_ao[3] = ao_count;
-
-                            let ao_packed = pack_ao(front_ao);
-                            if let Some(current) = front_map.get_mut(&ao_packed) {
-                                current[z][y] |= 1u32 << x;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[z][y] |= 1u32 << x;
-                                front_map.insert(ao_packed, current);
-                            }
-                        }
-
-                        if back_without_ao & 1u32 << x != 0 {
-                            let mut back_ao = [0u8; 4];
-                            // Back Left Down Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 - 1, y as i32 - 1, z as i32 - 1);
-                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            back_ao[0] = ao_count;
-
-                            // Back Left Up Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 - 1, y as i32 + 1, z as i32 - 1);
-                            let side2 = padded_chunk.is_solid(x as i32 - 1, y as i32, z as i32 - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            back_ao[1] = ao_count;
-
-                            // Back Right Up Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 + 1, z as i32 - 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 + 1, y as i32 + 1, z as i32 - 1);
-                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            back_ao[2] = ao_count;
-
-                            // Back Right Down Corner
-                            let side1 = padded_chunk.is_solid(x as i32, y as i32 - 1, z as i32 - 1);
-                            let corner =
-                                padded_chunk.is_solid(x as i32 + 1, y as i32 - 1, z as i32 - 1);
-                            let side2 = padded_chunk.is_solid(x as i32 + 1, y as i32, z as i32 - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            back_ao[3] = ao_count;
-
-                            let ao_packed = pack_ao(back_ao);
-                            if let Some(current) = back_map.get_mut(&ao_packed) {
-                                current[z][y] |= 1u32 << x;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[z][y] |= 1u32 << x;
-                                back_map.insert(ao_packed, current);
-                            }
-                        }
-                    }
-                }
-            }
-            for chunk_z in 0..CHUNK_SIZE_USIZE {
-                for (ao_sig, voxels_by_ao_group) in back_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels_by_ao_group[chunk_z], |r, b, w, h| {
-                        emit(
-                            Facing::Back,
-                            b,
-                            r as u32,
-                            chunk_z as u32,
-                            w,
-                            h,
-                            block_type[block_type_idx].get_color(),
-                            ao,
-                        );
-                    });
-                }
-                for (ao_sig, voxels_by_ao_group) in front_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels_by_ao_group[chunk_z], |r, b, w, h| {
-                        emit(
-                            Facing::Front,
-                            b,
-                            r as u32,
-                            chunk_z as u32,
-                            w,
-                            h,
-                            block_type[block_type_idx].get_color(),
-                            ao,
-                        );
-                    });
-                }
-            }
-        }
-
-        // X faces: slice = x, rows = z, bits = y
-        // voxel(coord) = (slice, bit, row), width spans y, height spans z
-        for t in 0..BLOCK_TYPES {
-            let mut left_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            let mut right_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            for x in 0..CHUNK_SIZE_USIZE {
-                for z in 0..CHUNK_SIZE_USIZE {
-                    let m = y_bits_by_block_type[t][x][z];
-                    let prev = if x == 0 {
-                        chunk_borders.left[z]
-                    } else {
-                        y_bits_any_solid_block_type[x - 1][z]
-                    };
-                    let next = if x == CHUNK_SIZE_USIZE - 1 {
-                        chunk_borders.right[z]
-                    } else {
-                        y_bits_any_solid_block_type[x + 1][z]
-                    };
-                    let left_without_ao = m & !prev;
-                    let right_without_ao = m & !next;
-
-                    for y in 0..CHUNK_SIZE {
-                        let x_cast = x as i32;
-                        let y_cast = y as i32;
-                        let z_cast = z as i32;
-
-                        let mut ao_count: u8;
-                        if right_without_ao & 1u32 << y != 0 {
-                            let mut right_ao = [0u8; 4];
-                            // Right Down Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            right_ao[0] = ao_count;
-                            // Right Down Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            right_ao[1] = ao_count;
-                            // Right Up Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            right_ao[2] = ao_count;
-                            // Right Up Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast, z_cast + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            right_ao[3] = ao_count;
-
-                            let ao_packed = pack_ao(right_ao);
-                            if let Some(current) = right_map.get_mut(&ao_packed) {
-                                current[x][z] |= 1u32 << y;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[x][z] |= 1u32 << y;
-                                right_map.insert(ao_packed, current);
-                            }
-                        }
-                        if left_without_ao & 1u32 << y != 0 {
-                            let mut left_ao = [0u8; 4];
-                            // Left Down Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            left_ao[0] = ao_count;
-                            // Left Down Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            left_ao[1] = ao_count;
-                            // Left Up Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast + 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            left_ao[2] = ao_count;
-                            // Left Up Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast, z_cast - 1);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            left_ao[3] = ao_count;
-
-                            let ao_packed = pack_ao(left_ao);
-                            if let Some(current) = left_map.get_mut(&ao_packed) {
-                                current[x][z] |= 1u32 << y;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[x][z] |= 1u32 << y;
-                                left_map.insert(ao_packed, current);
-                            }
-                        }
-                    }
-                }
-            }
-            for chunk_x in 0..CHUNK_SIZE_USIZE {
-                for (ao_sig, voxels) in left_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels[chunk_x], |r, b, w, h| {
-                        emit(
-                            Facing::Left,
-                            chunk_x as u32,
-                            b,
-                            r as u32,
-                            w,
-                            h,
-                            block_type[t].get_color(),
-                            ao,
-                        );
-                    });
-                }
-                for (ao_sig, voxels) in right_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels[chunk_x], |r, b, w, h| {
-                        emit(
-                            Facing::Right,
-                            chunk_x as u32,
-                            b,
-                            r as u32,
-                            w,
-                            h,
-                            block_type[t].get_color(),
-                            ao,
-                        );
-                    });
-                }
-            }
-        }
-
-        // Y faces: slice = y, rows = x, bits = z
-        // voxel(coord) = (row, slice, bit), width spans z, height spans x
-        for t in 0..BLOCK_TYPES {
-            let mut up_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            let mut down_map: HashMap<u8, [[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]> =
-                HashMap::new();
-            for y in 0..CHUNK_SIZE_USIZE {
-                for x in 0..CHUNK_SIZE_USIZE {
-                    let m = z_bits_by_block_type[t][y][x];
-                    let prev = if y == 0 {
-                        chunk_borders.down[x]
-                    } else {
-                        z_bits_any_solid_block_type[y - 1][x]
-                    };
-                    let next = if y == CHUNK_SIZE_USIZE - 1 {
-                        chunk_borders.up[x]
-                    } else {
-                        z_bits_any_solid_block_type[y + 1][x]
-                    };
-                    let down_without_ao = m & !prev;
-                    let up_without_ao = m & !next;
-
-                    for z in 0..CHUNK_SIZE_USIZE {
-                        let x_cast = x as i32;
-                        let y_cast = y as i32;
-                        let z_cast = z as i32;
-
-                        let mut ao_count: u8;
-
-                        if up_without_ao & 1u32 << z != 0 {
-                            let mut ao_up = [0u8; 4];
-                            // Up Left Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_up[0] = ao_count;
-                            // Up Left Front
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast + 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_up[1] = ao_count;
-                            // Up Right Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast + 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_up[2] = ao_count;
-                            // Up Right Back Front
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast + 1, z_cast - 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast + 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_up[3] = ao_count;
-
-                            let ao_packed = pack_ao(ao_up);
-                            if let Some(current) = up_map.get_mut(&ao_packed) {
-                                current[y][x] |= 1u32 << z;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[y][x] |= 1u32 << z;
-                                up_map.insert(ao_packed, current);
-                            }
-                        }
-                        if down_without_ao & 1u32 << z != 0 {
-                            let mut ao_down = [0u8; 4];
-                            // Down Left Back Corner
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_down[0] = ao_count;
-                            // Down Right Back Front
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast - 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast - 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_down[1] = ao_count;
-                            // Down Right Front Corner
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1);
-                            let corner = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast + 1, y_cast - 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_down[2] = ao_count;
-                            // Down Left Front
-                            let side1 = padded_chunk.is_solid(x_cast, y_cast - 1, z_cast + 1);
-                            let corner = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast + 1);
-                            let side2 = padded_chunk.is_solid(x_cast - 1, y_cast - 1, z_cast);
-                            ao_count = if side1 && side2 {
-                                3
-                            } else {
-                                side1 as u8 + side2 as u8 + corner as u8
-                            };
-                            ao_down[3] = ao_count;
-
-                            let ao_packed = pack_ao(ao_down);
-                            if let Some(current) = down_map.get_mut(&ao_packed) {
-                                current[y][x] |= 1u32 << z;
-                            } else {
-                                let mut current = [[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE];
-                                current[y][x] |= 1u32 << z;
-                                down_map.insert(ao_packed, current);
-                            }
-                        }
-                    }
-                }
-            }
-            for chunk_y in 0..CHUNK_SIZE_USIZE {
-                for (ao_sig, voxels) in up_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels[chunk_y], |r, b, w, h| {
-                        emit(
-                            Facing::Up,
-                            r as u32,
-                            chunk_y as u32,
-                            b,
-                            w,
-                            h,
-                            block_type[t].get_color(),
-                            ao,
-                        );
-                    });
-                }
-                for (ao_sig, voxels) in down_map.iter_mut() {
-                    let ao = unpack_ao(*ao_sig);
-                    greedy_merge(&mut voxels[chunk_y], |r, b, w, h| {
-                        emit(
-                            Facing::Down,
-                            r as u32,
-                            chunk_y as u32,
-                            b,
-                            w,
-                            h,
-                            block_type[t].get_color(),
-                            ao,
-                        );
-                    });
-                }
-            }
-        }
-
-        let after = Instant::now();
-        if let Some(sender) = time_channel {
-            let _ = sender.send((after - before).as_secs_f64());
-        }
-
-        ChunkMesh { vertices, indices }
-    }
-
     pub fn mesh_chunk_greedy_fast(
         chunk: &Chunk,
         chunk_border: &ChunkBorders,
@@ -876,17 +271,19 @@ impl ChunkMesh {
         let mut mesh_builder = MeshBuilder::new();
         let padded_chunk = PaddedChunk::from_chunk_and_borders(chunk, chunk_border);
 
+        // TODO: Currently hardcoded block type, need to change that
         const BLOCK_TYPES_LEN: usize = 2;
         const BLOCK_TYPES: [VoxelType; 2] = [VoxelType::Dirt, VoxelType::Stone];
 
         // Occupancy mask for each axis (x, y, z)
         // The axis represents the slice
         // For example occupancy_mask[0] are for the left and right faces where slice=x, row=z bit=y
-        // For reference look at const FACING
+        // For reference look at const FACES
         let mut occupancy_mask = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; 3];
+        // Same as occupancy mask only grouped by each block type
         let mut type_mask = [[[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; 3]; BLOCK_TYPES_LEN];
 
-        // Build the occupancy mask for each axis
+        // Build the occupancy and type mask for each axis
         for z in 0..CHUNK_SIZE {
             for y in 0..CHUNK_SIZE {
                 for x in 0..CHUNK_SIZE {
@@ -905,31 +302,41 @@ impl ChunkMesh {
             }
         }
 
+        // Iterate over each Face direction
         for spec in FACES {
             for block_type in 0..BLOCK_TYPES_LEN {
                 for slice in 0..CHUNK_SIZE_USIZE {
-                    // Slices with the same ao value get grouped together
+                    // Faces withing the slice with the same ao signature get grouped together
+                    // Used later for correctly greedy merging faces with the same ao value together.
                     // We use a B-Tree here for deterministic loop later when greedy merging
                     let mut ao_bucket: BTreeMap<u8, [u32; CHUNK_SIZE_USIZE]> = BTreeMap::new();
                     for row in 0..CHUNK_SIZE_USIZE {
+                        // This is the whole face culling. Just take the type mask and the corresponding neighbour occupancy mask
+                        // FACE CULLING + BAKED AO CALCULATION ----------------------
+                        // Visible faces withing the row
                         let mut m = type_mask[block_type][spec.axis as usize][slice][row]
                             & !neighbour_mask(&spec, slice, row, chunk_border, &occupancy_mask);
                         while m != 0 {
                             let bit = m.trailing_zeros() as usize;
                             let pos = calc_pos(&spec, slice, row, bit);
+                            // Calculate ao value for each corner of the face
                             let ao = [
                                 corner_ao(&padded_chunk, &spec, pos, spec.corners[0]),
                                 corner_ao(&padded_chunk, &spec, pos, spec.corners[1]),
                                 corner_ao(&padded_chunk, &spec, pos, spec.corners[2]),
                                 corner_ao(&padded_chunk, &spec, pos, spec.corners[3]),
                             ];
-                            let packed_ao = pack_ao(ao);
+                            // The ao signature that is used to group faces together
+                            let ao_signature = pack_ao(ao);
                             ao_bucket
-                                .entry(packed_ao)
+                                .entry(ao_signature)
                                 .or_insert([0u32; CHUNK_SIZE_USIZE])[row] |= 1u32 << bit;
                             m &= m - 1;
                         }
+                        // ----------------------------------------------------------
                     }
+                    // Greedy Merge for every inserted ao signature
+                    // Take the resulting GreedyRect and calculate the correct position, etc. for the vertices.
                     for (ao_sig, mut mask) in ao_bucket.into_iter() {
                         for rect in greedy_merge_fast(&mut mask).into_iter() {
                             let ao = unpack_ao(ao_sig);
@@ -937,7 +344,7 @@ impl ChunkMesh {
                             pos[0] = pos[0] + chunk.coord[0] * CHUNK_SIZE as i32;
                             pos[1] = pos[1] + chunk.coord[1] * CHUNK_SIZE as i32;
                             pos[2] = pos[2] + chunk.coord[2] * CHUNK_SIZE as i32;
-                            let (mut vertices, indices) = Voxel::vertices_side_sized_wo_offset(
+                            let (vertices, indices) = Voxel::vertices_side_sized_wo_offset(
                                 spec.facing,
                                 &WorldPosition {
                                     x: pos[0] as f32,
@@ -946,11 +353,9 @@ impl ChunkMesh {
                                 },
                                 rect.width,
                                 rect.height,
+                                BLOCK_TYPES[block_type].get_color(),
                                 ao,
                             );
-                            for v in vertices.iter_mut() {
-                                v.color = BLOCK_TYPES[block_type].get_color();
-                            }
                             mesh_builder.push(vertices, indices);
                         }
                     }
@@ -968,13 +373,18 @@ impl ChunkMesh {
     }
 }
 
+/**
+ * Retrieves the occupacy mask for the neighbouring slice along the face normal.
+ * Falls back to ChunkBorders when one position is at an edge of the chunk.
+ *
+ */
 #[inline]
 fn neighbour_mask(
     spec: &FaceSpec,
     slice: usize,
     row: usize,
     chunk_borders: &ChunkBorders,
-    occupancy_mask: &[[[u32; 32]; 32]; 3],
+    occupancy_mask: &[[[u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; 3],
 ) -> u32 {
     match spec.facing {
         Facing::Back => {
@@ -1066,12 +476,12 @@ struct GreedyRect {
 }
 
 /**
- * Calculate the x,y,z position from spec
+ * Calculate the x,y,z position from spec, slice, row and bit.
  */
 #[inline]
 fn calc_pos(spec: &FaceSpec, slice: usize, row: usize, bit: usize) -> [i32; 3] {
     let mut ret = [0i32; 3];
-    let (axis_row, axis_bit) = spec.axis.get_row_bit();
+    let (axis_row, axis_bit) = spec.axis.get_row_bit_axis();
     ret[spec.axis as usize] = slice as i32;
     ret[axis_row] = row as i32;
     ret[axis_bit] = bit as i32;
@@ -1089,7 +499,7 @@ fn corner_ao(
     corner_offset: (i8, i8),
 ) -> u8 {
     let axis = face_spec.axis as usize;
-    let (axis_row, axis_bit) = face_spec.axis.get_row_bit();
+    let (axis_row, axis_bit) = face_spec.axis.get_row_bit_axis();
     let mut base = pos;
     base[axis] += face_spec.facing_sign as i32;
 
@@ -1113,6 +523,10 @@ fn corner_ao(
     }
 }
 
+/**
+ * Used for easier mesh construction.
+ * Does the index offset on push.
+ */
 pub struct MeshBuilder {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
@@ -1137,6 +551,9 @@ impl MeshBuilder {
     }
 }
 
+/**
+ * Represent a 3D axis and the slice, row, bit layout for each.
+ */
 #[derive(Debug, Clone, Copy)]
 pub enum Axis {
     X = 0,
@@ -1144,7 +561,12 @@ pub enum Axis {
     Z = 2,
 }
 impl Axis {
-    pub fn get_row_bit(&self) -> (usize, usize) {
+    /**
+     * Returns (row_axis, bit_axis) for a face whose normal is this axis.
+     * The mask is indexed like mask[axis][slice][row] with the bit position along bit_axis.
+     * Used to get x,y,z coords from axis, slice, row.
+     */
+    pub fn get_row_bit_axis(&self) -> (usize, usize) {
         match self {
             Axis::X => (2, 1),
             Axis::Y => (0, 2),
@@ -1153,13 +575,26 @@ impl Axis {
     }
 }
 
+/**
+ * Holds all the face specific data. Used for creating the FACES lookup table for easy iterating over all faces.
+ * Allows us to loop through each face and generalize the culling and merging problem for all axis.
+ */
 struct FaceSpec {
     facing: Facing,
     axis: Axis,
     /// Right, Up, Front is positive, ohter facings are negative
     facing_sign: i32,
+    /**
+     * Per output vertex i (in VERTICES order for this face)a:
+     * corners[i].0 = corner offset sign aling the bit/width axis
+     * corners[i].1 = corner offset sign along the row/height axis
+     */
     corners: [(i8, i8); 4],
 }
+
+/**
+ * Lookup Table for all faces. Used in the new greedy mesher for easy loop over all face directions.
+ */
 const FACES: [FaceSpec; 6] = [
     // vertex order per VERTICES comment:
     // Front: [LD,      RD,      RU,      LU    ]
@@ -1206,44 +641,13 @@ const FACES: [FaceSpec; 6] = [
     },
 ];
 
-fn greedy_merge(
-    mask: &mut [u32; CHUNK_SIZE as usize],
-    mut on_quad: impl FnMut(usize, u32, u32, u32),
-) {
-    const S: usize = CHUNK_SIZE as usize;
-    for mask_row in 0..S {
-        let mut m = mask[mask_row];
-        while m != 0 {
-            let beginning_offset = m.trailing_zeros();
-            let grow_width = (m >> beginning_offset).trailing_ones();
-
-            let grow_window = if grow_width == 32 {
-                u32::MAX
-            } else {
-                ((1u32 << grow_width) - 1) << beginning_offset
-            };
-            let mut grow_height = 1usize;
-
-            while mask_row + grow_height < S
-                && (mask[mask_row + grow_height] & grow_window) == grow_window
-            {
-                grow_height += 1;
-            }
-            for row_idx in mask_row..mask_row + grow_height {
-                mask[row_idx] &= !grow_window;
-            }
-            on_quad(mask_row, beginning_offset, grow_width, grow_height as u32);
-            m &= !grow_window;
-        }
-    }
-}
-
 /**
  * Takes the ao count of a face and packs it into a 8 bit signature.
  * As a ao count for a single corner of the face cannot go above 3, each corner occupies 2 bits
  * | 1| 2| 3| 4|
  * |00|00|00|00|
  */
+#[inline]
 fn pack_ao(c: [u8; 4]) -> u8 {
     c[0] | c[1] << 2 | c[2] << 4 | c[3] << 6
 }
@@ -1253,6 +657,7 @@ fn pack_ao(c: [u8; 4]) -> u8 {
  * It first reverses the process of pack_ao. This gives us the indices [0..=3] for the AO_LUT value.
  * With the derived indices the [f32; 4] array is constructed.
  */
+#[inline]
 fn unpack_ao(sig: u8) -> [f32; 4] {
     [
         AO_LUT[((sig >> 0) & 3) as usize],
