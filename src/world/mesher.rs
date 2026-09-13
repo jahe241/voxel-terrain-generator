@@ -1,10 +1,16 @@
-use std::{collections::HashMap, ops::Deref, sync::mpsc, time::Instant};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::mpsc,
+    time::Instant,
+};
 
 use crate::{
     voxel::{
         AO_LUT, AO_LUT_LEN, Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition,
     },
-    world::chunk::{CHUNK_SIZE, Chunk, ChunkBorders, PaddedChunk},
+    world::chunk::{
+        CHUNK_SIZE, CHUNK_SIZE_USIZE, Chunk, ChunkBorders, PADDED_CHUNK_SIZE, PaddedChunk,
+    },
 };
 
 #[derive(Clone, Debug)]
@@ -859,7 +865,346 @@ impl ChunkMesh {
 
         ChunkMesh { vertices, indices }
     }
+
+    pub fn mesh_chunk_greedy_fast(
+        chunk: &Chunk,
+        chunk_border: &ChunkBorders,
+        time_channel: Option<mpsc::Sender<f64>>,
+    ) -> Self {
+        let before = Instant::now();
+
+        let mut mesh_builder = MeshBuilder::new();
+        let padded_chunk = PaddedChunk::from_chunk_and_borders(chunk, chunk_border);
+
+        const BLOCK_TYPES_LEN: usize = 2;
+        const BLOCK_TYPES: [VoxelType; 2] = [VoxelType::Dirt, VoxelType::Stone];
+
+        // Occupancy mask for each axis (x, y, z)
+        // The axis represents the slice
+        // For example occupancy_mask[0] are for the left and right faces where slice=x, row=z bit=y
+        // For reference look at const FACING
+        let mut occupancy_mask = [[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; 3];
+        let mut type_mask = [[[[0u32; CHUNK_SIZE_USIZE]; CHUNK_SIZE_USIZE]; 3]; BLOCK_TYPES_LEN];
+
+        // Build the occupancy mask for each axis
+        for z in 0..CHUNK_SIZE {
+            for y in 0..CHUNK_SIZE {
+                for x in 0..CHUNK_SIZE {
+                    let vt = chunk.get(x, y, z);
+                    if vt.is_solid() {
+                        let vt_idx: u32 = vt.into();
+                        let vt_idx = (vt_idx - 1u32) as usize;
+                        occupancy_mask[0][x as usize][z as usize] |= 1u32 << y;
+                        occupancy_mask[1][y as usize][x as usize] |= 1u32 << z;
+                        occupancy_mask[2][z as usize][y as usize] |= 1u32 << x;
+                        type_mask[vt_idx][0][x as usize][z as usize] |= 1u32 << y;
+                        type_mask[vt_idx][1][y as usize][x as usize] |= 1u32 << z;
+                        type_mask[vt_idx][2][z as usize][y as usize] |= 1u32 << x;
+                    }
+                }
+            }
+        }
+
+        for spec in FACES {
+            for block_type in 0..BLOCK_TYPES_LEN {
+                for slice in 0..CHUNK_SIZE_USIZE {
+                    // Slices with the same ao value get grouped together
+                    // We use a B-Tree here for deterministic loop later when greedy merging
+                    let mut ao_bucket: BTreeMap<u8, [u32; CHUNK_SIZE_USIZE]> = BTreeMap::new();
+                    for row in 0..CHUNK_SIZE_USIZE {
+                        let mut m = type_mask[block_type][spec.axis as usize][slice][row]
+                            & !neighbour_mask(&spec, slice, row, chunk_border, &occupancy_mask);
+                        while m != 0 {
+                            let bit = m.trailing_zeros() as usize;
+                            let pos = calc_pos(&spec, slice, row, bit);
+                            let ao = [
+                                corner_ao(&padded_chunk, &spec, pos, spec.corners[0]),
+                                corner_ao(&padded_chunk, &spec, pos, spec.corners[1]),
+                                corner_ao(&padded_chunk, &spec, pos, spec.corners[2]),
+                                corner_ao(&padded_chunk, &spec, pos, spec.corners[3]),
+                            ];
+                            let packed_ao = pack_ao(ao);
+                            ao_bucket
+                                .entry(packed_ao)
+                                .or_insert([0u32; CHUNK_SIZE_USIZE])[row] |= 1u32 << bit;
+                            m &= m - 1;
+                        }
+                    }
+                    for (ao_sig, mut mask) in ao_bucket.into_iter() {
+                        for rect in greedy_merge_fast(&mut mask).into_iter() {
+                            let ao = unpack_ao(ao_sig);
+                            let mut pos = calc_pos(&spec, slice, rect.row, rect.bit);
+                            pos[0] = pos[0] + chunk.coord[0] * CHUNK_SIZE as i32;
+                            pos[1] = pos[1] + chunk.coord[1] * CHUNK_SIZE as i32;
+                            pos[2] = pos[2] + chunk.coord[2] * CHUNK_SIZE as i32;
+                            let (mut vertices, indices) = Voxel::vertices_side_sized_wo_offset(
+                                spec.facing,
+                                &WorldPosition {
+                                    x: pos[0] as f32,
+                                    y: pos[1] as f32,
+                                    z: pos[2] as f32,
+                                },
+                                rect.width,
+                                rect.height,
+                                ao,
+                            );
+                            for v in vertices.iter_mut() {
+                                v.color = BLOCK_TYPES[block_type].get_color();
+                            }
+                            mesh_builder.push(vertices, indices);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(channel) = time_channel {
+            let after = Instant::now();
+            let _ = channel.send((after - before).as_secs_f64());
+        }
+
+        let (vertices, indices) = mesh_builder.finish();
+        Self { vertices, indices }
+    }
 }
+
+#[inline]
+fn neighbour_mask(
+    spec: &FaceSpec,
+    slice: usize,
+    row: usize,
+    chunk_borders: &ChunkBorders,
+    occupancy_mask: &[[[u32; 32]; 32]; 3],
+) -> u32 {
+    match spec.facing {
+        Facing::Back => {
+            if slice == 0 {
+                chunk_borders.back[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice - 1][row]
+            }
+        }
+        Facing::Front => {
+            if slice == CHUNK_SIZE_USIZE - 1 {
+                chunk_borders.front[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice + 1][row]
+            }
+        }
+        Facing::Left => {
+            if slice == 0 {
+                chunk_borders.left[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice - 1][row]
+            }
+        }
+        Facing::Right => {
+            if slice == CHUNK_SIZE_USIZE - 1 {
+                chunk_borders.right[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice + 1][row]
+            }
+        }
+        Facing::Down => {
+            if slice == 0 {
+                chunk_borders.down[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice - 1][row]
+            }
+        }
+        Facing::Up => {
+            if slice == CHUNK_SIZE_USIZE - 1 {
+                chunk_borders.up[row]
+            } else {
+                occupancy_mask[spec.axis as usize][slice + 1][row]
+            }
+        }
+    }
+}
+
+fn greedy_merge_fast(mask: &mut [u32; CHUNK_SIZE_USIZE]) -> Vec<GreedyRect> {
+    const S: usize = CHUNK_SIZE as usize;
+    let mut ret = Vec::new();
+    for mask_row in 0..S {
+        let mut m = mask[mask_row];
+        while m != 0 {
+            let beginning_offset = m.trailing_zeros();
+            let grow_width = (m >> beginning_offset).trailing_ones();
+
+            let grow_window = if grow_width == 32 {
+                u32::MAX
+            } else {
+                ((1u32 << grow_width) - 1) << beginning_offset
+            };
+            let mut grow_height = 1usize;
+
+            while mask_row + grow_height < S
+                && (mask[mask_row + grow_height] & grow_window) == grow_window
+            {
+                grow_height += 1;
+            }
+            for row_idx in mask_row..mask_row + grow_height {
+                mask[row_idx] &= !grow_window;
+            }
+            ret.push(GreedyRect {
+                row: mask_row,
+                bit: beginning_offset as usize,
+                width: grow_width,
+                height: grow_height as u32,
+            });
+            m &= !grow_window;
+        }
+    }
+    ret
+}
+
+struct GreedyRect {
+    row: usize,
+    bit: usize,
+    width: u32,
+    height: u32,
+}
+
+/**
+ * Calculate the x,y,z position from spec
+ */
+#[inline]
+fn calc_pos(spec: &FaceSpec, slice: usize, row: usize, bit: usize) -> [i32; 3] {
+    let mut ret = [0i32; 3];
+    let (axis_row, axis_bit) = spec.axis.get_row_bit();
+    ret[spec.axis as usize] = slice as i32;
+    ret[axis_row] = row as i32;
+    ret[axis_bit] = bit as i32;
+    ret
+}
+
+/**
+ * Calculates the ao count of a single corner
+ */
+#[inline]
+fn corner_ao(
+    padded_chunk: &PaddedChunk,
+    face_spec: &FaceSpec,
+    pos: [i32; 3],
+    corner_offset: (i8, i8),
+) -> u8 {
+    let axis = face_spec.axis as usize;
+    let (axis_row, axis_bit) = face_spec.axis.get_row_bit();
+    let mut base = pos;
+    base[axis] += face_spec.facing_sign as i32;
+
+    let mut side1 = base;
+    side1[axis_row] += corner_offset.1 as i32;
+    let mut side2 = base;
+    side2[axis_bit] += corner_offset.0 as i32;
+    let mut corner = base;
+    corner[axis_row] += corner_offset.1 as i32;
+    corner[axis_bit] += corner_offset.0 as i32;
+
+    let (s1, s2, c) = (
+        padded_chunk.is_solid(side1[0], side1[1], side1[2]),
+        padded_chunk.is_solid(side2[0], side2[1], side2[2]),
+        padded_chunk.is_solid(corner[0], corner[1], corner[2]),
+    );
+    if s1 && s2 {
+        3
+    } else {
+        s1 as u8 + s2 as u8 + c as u8
+    }
+}
+
+pub struct MeshBuilder {
+    vertices: Vec<Vertex>,
+    indices: Vec<u32>,
+}
+impl MeshBuilder {
+    pub fn new() -> Self {
+        Self {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        }
+    }
+
+    pub fn push(&mut self, vertices: Vec<Vertex>, indices: Vec<u32>) {
+        let index_offset = self.vertices.len();
+        self.vertices.extend(vertices);
+        self.indices
+            .extend(indices.iter().map(|e| e + index_offset as u32));
+    }
+
+    pub fn finish(self) -> (Vec<Vertex>, Vec<u32>) {
+        (self.vertices, self.indices)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum Axis {
+    X = 0,
+    Y = 1,
+    Z = 2,
+}
+impl Axis {
+    pub fn get_row_bit(&self) -> (usize, usize) {
+        match self {
+            Axis::X => (2, 1),
+            Axis::Y => (0, 2),
+            Axis::Z => (1, 0),
+        }
+    }
+}
+
+struct FaceSpec {
+    facing: Facing,
+    axis: Axis,
+    /// Right, Up, Front is positive, ohter facings are negative
+    facing_sign: i32,
+    corners: [(i8, i8); 4],
+}
+const FACES: [FaceSpec; 6] = [
+    // vertex order per VERTICES comment:
+    // Front: [LD,      RD,      RU,      LU    ]
+    FaceSpec {
+        facing: Facing::Front,
+        axis: Axis::Z,
+        facing_sign: 1,
+        corners: [(-1, -1), (1, -1), (1, 1), (-1, 1)],
+    },
+    // Back:  [LD,      LU,      RU,      RD    ]
+    FaceSpec {
+        facing: Facing::Back,
+        axis: Axis::Z,
+        facing_sign: -1,
+        corners: [(-1, -1), (-1, 1), (1, 1), (1, -1)],
+    },
+    // Right: [DF,      DB,      UB,      UF    ]   (the odd one — v=Front is +Z)
+    FaceSpec {
+        facing: Facing::Right,
+        axis: Axis::X,
+        facing_sign: 1,
+        corners: [(-1, 1), (-1, -1), (1, -1), (1, 1)],
+    },
+    // Left:  [DB,      DF,      UF,      UB    ]
+    FaceSpec {
+        facing: Facing::Left,
+        axis: Axis::X,
+        facing_sign: -1,
+        corners: [(-1, -1), (-1, 1), (1, 1), (1, -1)],
+    },
+    // Up:    [LB,      LF,      RF,      RB    ]
+    FaceSpec {
+        facing: Facing::Up,
+        axis: Axis::Y,
+        facing_sign: 1,
+        corners: [(-1, -1), (1, -1), (1, 1), (-1, 1)],
+    },
+    // Down:  [LB,      RB,      RF,      LF    ]
+    FaceSpec {
+        facing: Facing::Down,
+        axis: Axis::Y,
+        facing_sign: -1,
+        corners: [(-1, -1), (-1, 1), (1, 1), (1, -1)],
+    },
+];
 
 fn greedy_merge(
     mask: &mut [u32; CHUNK_SIZE as usize],

@@ -3,4 +3,4 @@
 # Features
 - Face Culling
 - Binary Greedy Meshing
-- Ambient Occlusion
+- Baked Ambient Occlusion

@@ -1,6 +1,7 @@
 use crate::voxel::{Corner, Edge, Facing, VoxelType};
 
 pub const CHUNK_SIZE: u32 = 32;
+pub const CHUNK_SIZE_USIZE: usize = CHUNK_SIZE as usize;
 pub const CHUNK_VOXEL_COUNT: u32 = CHUNK_SIZE.pow(3);
 
 pub const CHUNK_PADDING: u8 = 2;

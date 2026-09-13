@@ -108,8 +108,8 @@ pub type WorldPosition = cgmath::Vector3<f32>;
 
 #[derive(Debug, Copy, Clone)]
 pub enum VoxelType {
-    Dirt,
     Air,
+    Dirt,
     Stone,
 }
 
@@ -154,6 +154,7 @@ impl Into<u32> for VoxelType {
     }
 }
 
+#[derive(Copy, Clone, Debug)]
 pub enum Facing {
     Up,
     Down,
@@ -188,7 +189,6 @@ pub enum Corner {
     LeftUpFront,
     LeftUpBack,
 }
-
 
 pub struct Voxel {
     pub world_position: WorldPosition,
@@ -308,6 +308,61 @@ impl Voxel {
         }
 
         indices = indices.iter().map(|e| index_offset + e).collect();
+        (vertices, indices)
+    }
+
+    pub fn vertices_side_sized_wo_offset(
+        face: Facing,
+        world_position: &WorldPosition,
+        width: u32,
+        height: u32,
+        corner_ao: [f32; 4],
+    ) -> (Vec<Vertex>, Vec<u32>) {
+        let mut vertices: Vec<Vertex>;
+        let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
+
+        match face {
+            Facing::Up => {
+                vertices = Vec::from(&VERTICES[16..20]);
+            }
+            Facing::Down => {
+                vertices = Vec::from(&VERTICES[20..]);
+            }
+            Facing::Back => {
+                vertices = Vec::from(&VERTICES[4..8]);
+            }
+            Facing::Front => {
+                vertices = Vec::from(&VERTICES[0..4]);
+            }
+            Facing::Right => {
+                vertices = Vec::from(&VERTICES[8..12]);
+            }
+            Facing::Left => {
+                vertices = Vec::from(&VERTICES[12..16]);
+            }
+        }
+
+        let (w_axis, h_axis) = match face {
+            Facing::Front | Facing::Back => (0usize, 1usize),
+            Facing::Left | Facing::Right => (1usize, 2usize),
+            Facing::Up | Facing::Down => (2usize, 0usize),
+        };
+
+        let (w, h) = (width as f32, height as f32);
+
+        for (i, vertex) in vertices.iter_mut().enumerate() {
+            vertex.ao = corner_ao[i];
+            if vertex.position[w_axis] > 0.0 {
+                vertex.position[w_axis] = w - 0.5;
+            }
+            if vertex.position[h_axis] > 0.0 {
+                vertex.position[h_axis] = h - 0.5;
+            }
+            vertex.position[0] += world_position.x;
+            vertex.position[1] += world_position.y;
+            vertex.position[2] += world_position.z;
+        }
+
         (vertices, indices)
     }
 }

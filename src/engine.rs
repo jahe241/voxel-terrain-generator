@@ -96,7 +96,7 @@ impl Engine {
             let time_sender = self.mesh_time_channel.0.clone();
             self.thread_pool.execute(move || {
                 let chunk_mesh =
-                    ChunkMesh::mesh_chunk_greedy(&chunk_clone, chunk_borders, Some(time_sender));
+                    ChunkMesh::mesh_chunk_greedy_fast(&chunk_clone, &chunk_borders, Some(time_sender));
                 if let Err(e) = sender_clone.send((coord_clone, chunk_clone, chunk_mesh)) {
                     println!("Error in meshing thread: {}", e);
                 }
