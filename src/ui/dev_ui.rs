@@ -1,6 +1,5 @@
 use std::{
-    collections::HashMap,
-    sync::{Arc, mpsc},
+    collections::BTreeMap, sync::{Arc, mpsc},
 };
 
 use crate::render::context::GPUContext;
@@ -16,7 +15,7 @@ pub struct DevUI {
     renderer: egui_wgpu::Renderer,
     window: Arc<winit::window::Window>,
 
-    pub labels: HashMap<String, String>,
+    pub labels: BTreeMap<String, String>,
     pub ui_receiver: mpsc::Receiver<UICommand>,
 
     clipped_primitives: Vec<egui::ClippedPrimitive>,
@@ -59,7 +58,7 @@ impl DevUI {
                 pixels_per_point: 1.0,
             },
             textures_to_free: Vec::new(),
-            labels: HashMap::new(),
+            labels: BTreeMap::new(),
             ui_receiver,
         }
     }

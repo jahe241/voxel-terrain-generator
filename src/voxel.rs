@@ -320,7 +320,7 @@ impl Voxel {
         corner_ao: [f32; 4],
     ) -> (Vec<Vertex>, Vec<u32>) {
         let mut vertices: Vec<Vertex>;
-        let mut indices: Vec<u32> = Vec::from(&INDICES[0..6]);
+        let indices: Vec<u32> = Vec::from(&INDICES[0..6]);
 
         match face {
             Facing::Up => {

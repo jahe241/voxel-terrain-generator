@@ -4,7 +4,11 @@ use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, perspective};
 use wgpu::util::DeviceExt;
 use winit::{dpi::PhysicalPosition, event::*, keyboard::KeyCode};
 
-use crate::ui::{DevUI, UICommand};
+use crate::{
+    ui::{DevUI, UICommand},
+    voxel::WorldPosition,
+    world::world::World,
+};
 
 #[rustfmt::skip]
 pub const OPENGL_TO_WGPU_MATRIX: cgmath::Matrix4<f32> = cgmath::Matrix4::from_cols(
@@ -166,12 +170,36 @@ impl CameraController {
             Vector3::new(pitch_cos * yaw_cos, pitch_sin, pitch_cos * yaw_sin).normalize();
 
         if let Some(sender) = ui_sender {
-            DevUI::send_command(
+            let camera_position = WorldPosition {
+                x: camera.position.x,
+                y: camera.position.y,
+                z: camera.position.z,
+            };
+            DevUI::send_commands(
                 sender,
-                UICommand::Message(
-                    "Camera Look Vector".to_string(),
-                    format!("({:.2}, {:.2}, {:.2})", scrollward.x, scrollward.y, scrollward.z),
-                ),
+                vec![
+                    UICommand::Message(
+                        "Camera Look Vector".to_string(),
+                        format!(
+                            "({:.2}, {:.2}, {:.2})",
+                            scrollward.x, scrollward.y, scrollward.z
+                        ),
+                    ),
+                    UICommand::Message(
+                        "Chunk Coord".to_string(),
+                        format!(
+                            "{:?}",
+                            World::get_chunk_coord_from_world_coord(camera_position),
+                        ),
+                    ),
+                    UICommand::Message(
+                        "Camera Position".to_string(),
+                        format!(
+                            "x: {:.2} y: {:.2} z: {:.2}",
+                            camera_position.x, camera_position.y, camera_position.z,
+                        ),
+                    ),
+                ],
             );
         }
 
