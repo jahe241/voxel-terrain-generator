@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 pub const CHUNK_VIEW_DISTANCE: i32 = 32;
 pub const CHUNK_Y_MAX: i32 = 5;
@@ -35,6 +35,7 @@ pub struct World {
     pub chunks: ChunkMap,
     pub sun_position: WorldPosition,
     pub noise_fn: noise::Perlin,
+    pub fast_noise_fn: Arc<fastnoise_lite::FastNoiseLite>,
     generating_channel: (
         mpsc::Sender<(ChunkCoord, Chunk)>,
         mpsc::Receiver<(ChunkCoord, Chunk)>,
@@ -51,11 +52,13 @@ impl World {
     pub fn new(ui_sender: mpsc::Sender<UICommand>) -> Self {
         let chunks = ChunkMap::new();
         let perlin_function = noise::Perlin::new(420);
+        let fast_noise = fastnoise_lite::FastNoiseLite::with_seed(420);
 
         Self {
             chunks,
             sun_position: (0f32, 0f32, 0f32).into(),
             noise_fn: perlin_function,
+            fast_noise_fn: Arc::new(fast_noise),
             generating_channel: mpsc::channel(),
             generation_count: 0,
             generation_time_avg: 0f64,
@@ -362,9 +365,10 @@ impl World {
             let coord_clone = coord.clone();
             let sender_clone = self.generating_channel.0.clone();
             let time_sender = self.generation_time_channel.0.clone();
+            let fast_noise_clone = self.fast_noise_fn.clone();
             thread_pool.execute(move || {
                 let chunk =
-                    TerrainPerlinBuilder::build_chunk(noise_clone, coord_clone, Some(time_sender));
+                    TerrainPerlinBuilder::build_chunk_fast(&fast_noise_clone, coord_clone, Some(time_sender));
                 if let Err(e) = sender_clone.send((coord_clone, chunk)) {
                     eprint!("Could not send generation data: {}", e);
                 }
@@ -428,7 +432,7 @@ impl World {
             vec![
                 UICommand::Message(
                     "Avg Chunk Generation Time".to_string(),
-                    format!("{:.2}ns", self.generation_time_avg * 1000f64 * 1000f64),
+                    format!("{:.2}us", self.generation_time_avg * 1000f64 * 1000f64),
                 ),
                 UICommand::Message(
                     "Chunk Generations".to_string(),

@@ -139,7 +139,7 @@ impl Engine {
                 UICommand::Message("FPS".to_string(), format!("{:.0}", 1f64 / delta.as_secs_f64())),
                 UICommand::Message(
                     "Average Mesh Time".to_string(),
-                    format!("{:.2}ns", self.mesh_time_avg * 1000f64 * 1000f64),
+                    format!("{:.2}us", self.mesh_time_avg * 1000f64 * 1000f64),
                 ),
                 UICommand::Message(
                     "Mesh Time Count".to_string(),

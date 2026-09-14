@@ -341,6 +341,7 @@ impl ChunkMesh {
                         for rect in greedy_merge_fast(&mut mask).into_iter() {
                             let ao = unpack_ao(ao_sig);
                             let mut pos = calc_pos(&spec, slice, rect.row, rect.bit);
+                            // Move pos from chunk local to world position
                             pos[0] = pos[0] + chunk.coord[0] * CHUNK_SIZE as i32;
                             pos[1] = pos[1] + chunk.coord[1] * CHUNK_SIZE as i32;
                             pos[2] = pos[2] + chunk.coord[2] * CHUNK_SIZE as i32;
