@@ -1,0 +1,312 @@
+classDiagram
+    class src_render_Texture {
+        +texture: src_render_Texture
+        +view: TextureView
+        +sampler: Sampler
+        +create_depth_texture(device: Device, config: SurfaceConfiguration, label: &str) Self
+        +from_bytes(device: Device, queue: Queue, bytes: &[u8], label: &str, is_normal_map: bool) Result~Self~
+        +from_image(device: Device, queue: Queue, img: DynamicImage, label: Option~&str~, is_normal_map: bool) Result~Self~
+    }
+    class src_render_GPUContext {
+        +device: Device
+        +queue: Queue
+        +surface: Surface~'static~
+        +is_surface_configured: bool
+        +config: SurfaceConfiguration
+        +window: Arc~Window~
+        +new(window: Arc~winit::window::Window~) Result~Self~
+        +resize(width: u32, height: u32) void
+    }
+    class src_render_Renderer {
+        -camera_res: src_CameraGPUResource
+        -light_res: src_LightGPUResource
+        -depth_texture: src_render_Texture
+        -terrain_pipeline_layout: PipelineLayout
+        -terrain_render_pipeline: RenderPipeline
+        -line_mode: bool
+        -chunk_mesh_map: ChunkMeshMap
+        -ui_sender: Sender~UICommand~
+        +new(gpu_context: src_render_GPUContext, ui_sender: Sender~UICommand~) Result~Self~
+        +unload_chunks(chunks_to_remove: &[ChunkCoord]) void
+        +take_meshed_chunks(meshes: Vec~(ChunkCoord, ChunkMesh)~, gpu_context: &GPUContext) void
+        +render(gpu_context: src_render_GPUContext, camera: src_CameraEngineResource, _world: src_world_World, dev_ui: src_ui_DevUI) Result~()~
+        +switch_line_pipeline(gpu_context: src_render_GPUContext) void
+        +create_render_pipeline(device: Device, layout: PipelineLayout, color_format: TextureFormat, depth_format: Option~wgpu::TextureFormat~, vertex_layouts: &[Option~wgpu::VertexBufferLayout~, shader: ShaderModuleDescriptor, line_mode: bool) RenderPipeline
+        +resize(gpu_context: src_render_GPUContext) void
+    }
+    class src_world_ChunkBorders {
+        +up: [u32; CHUNK_SIZE as usize]
+        +down: [u32; CHUNK_SIZE as usize]
+        +left: [u32; CHUNK_SIZE as usize]
+        +right: [u32; CHUNK_SIZE as usize]
+        +front: [u32; CHUNK_SIZE as usize]
+        +back: [u32; CHUNK_SIZE as usize]
+        +left_back: u32
+        +left_front: u32
+        +right_back: u32
+        +right_front: u32
+        +left_down: u32
+        +left_up: u32
+        +right_down: u32
+        +right_up: u32
+        +down_back: u32
+        +down_front: u32
+        +up_back: u32
+        +up_front: u32
+        +corners: u8
+    }
+    class src_world_Chunk {
+        +voxel: Box~[VoxelType; CHUNK_VOXEL_COUNT as usize]~
+        +coord: ChunkCoord
+        +new(voxel: Box~[VoxelType; CHUNK_VOXEL_COUNT as usize]~, coord: ChunkCoord) Self
+        +idx(x: u32, y: u32, z: u32) u32
+        +coord(idx: u32) (u32, u32, u32)
+        +get(x: u32, y: u32, z: u32) src_VoxelType
+        +new_flat() Self
+        +get_chunk_slice(side: Facing) [u32; CHUNK_SIZE as usize]
+        +get_edge(edge: Edge) u32
+        +get_corner(corner: Corner) bool
+    }
+    class src_world_PaddedChunk {
+        +voxels: Box~[u64; PADDED_CHUNK_BITMAP_ARRAY_LEN]~
+        +new() Self
+        +set(x: i32, y: i32, z: i32) void
+        +from_chunk_and_borders(chunk: &Chunk, chunk_borders: &ChunkBorders) Self
+        +is_solid(x: i32, y: i32, z: i32) bool
+    }
+    class src_world_World {
+        +chunks: ChunkMap
+        +sun_position: WorldPosition
+        +noise_fn: Perlin
+        +fast_noise_fn: Arc~fastnoise_lite::FastNoiseLite~
+        -generating_channel: Sender~(ChunkCoord, Chunk)>, mpsc::Receiver<(ChunkCoord, Chunk)~
+        -generation_count: u64
+        -generation_time_avg: f64
+        -generation_time_channel: Sender~f64>, mpsc::Receiver<f64~
+        -ui_sender: Sender~UICommand~
+        +new(ui_sender: Sender~UICommand~) Self
+        +get_chunk_data(chunk_coord: &ChunkCoord) Option~src_world_Chunk~
+        +get_chunk_borders(chunk_coord: &ChunkCoord) src_world_ChunkBorders
+        +get_chunk_coord_from_world_coord(world_position: WorldPosition) ChunkCoord
+        +are_adjecent_chunk_generated(chunk_coord: &ChunkCoord) bool
+        +get_to_be_meshed_chunks() Vec~(ChunkCoord, Chunk)~
+        +set_chunks_to_meshing(coords: &[ChunkCoord]) void
+        +set_chunks_to_generating(coords: &[ChunkCoord]) void
+        +update_requested_chunks(camera: &Camera) void
+        +generate_requested_chunks(thread_pool: ThreadPool, camera: &Camera) void
+        +unload_chunks(camera: &Camera) Vec~ChunkCoord~
+        +update(camera: &Camera, thread_pool: ThreadPool) void
+    }
+    class src_world_TerrainPerlinBuilder {
+        +build_chunk(noise_function: Perlin, chunk_coord: ChunkCoord, time_sender: Option~mpsc::Sender<f64>~) src_world_Chunk
+        +get_height(noise_function: Perlin, x: i32, z: i32) u32
+        +build_chunk_fast(noise_function: FastNoiseLite, chunk_coord: ChunkCoord, time_sender: Option~mpsc::Sender<f64>~) src_world_Chunk
+        +get_height_fast(noise_function: FastNoiseLite, x: i32, z: i32) u32
+        +build_fast_noise() FastNoiseLite
+    }
+    class src_world_ChunkMesh {
+        +vertices: Vec~src_Vertex~
+        +indices: Vec~u32~
+        +mesh_chunk(chunk: &Chunk) Self
+        +mesh_chunk_face_culling(chunk: &Chunk) Self
+        +mesh_chunk_binary_face_culling(chunk: &Chunk) Self
+        +mesh_chunk_greedy_fast(chunk: &Chunk, chunk_border: &ChunkBorders, time_channel: Option~mpsc::Sender<f64>~) Self
+    }
+    class src_world_GreedyRect {
+        -row: usize
+        -bit: usize
+        -width: u32
+        -height: u32
+    }
+    class src_world_MeshBuilder {
+        -vertices: Vec~src_Vertex~
+        -indices: Vec~u32~
+        +new() Self
+        +push(vertices: Vec~src_Vertex~, indices: Vec~u32~) void
+        +finish(self) (Vec~Vertex>, Vec<u32~
+    }
+    class src_world_Axis {
+        +get_row_bit_axis() (usize, usize)
+    }
+    class src_world_FaceSpec {
+        -facing: Facing
+        -axis: src_world_Axis
+        -facing_sign: i32
+        -corners: [(i8, i8); 4]
+    }
+    class src_ui_DevUI {
+        -context: Context
+        -state: State
+        -renderer: src_render_Renderer
+        -window: Arc~winit::window::Window~
+        +labels: BTreeMap~String, String~
+        +ui_receiver: Receiver~UICommand~
+        -clipped_primitives: Vec~egui::ClippedPrimitive~
+        -screen_descriptor: ScreenDescriptor
+        -textures_to_free: Vec~egui::TextureId~
+        +new(window: Arc~winit::window::Window~, device: Device, output_color_format: TextureFormat, ui_receiver: Receiver~UICommand~) Self
+        +handle_window_event(event: WindowEvent) bool
+        +is_using_pointer() bool
+        +update(gpu_context: &GPUContext) void
+        +render(gpu_context: &GPUContext, render_pass: RenderPass~'static~, encoder: CommandEncoder) void
+        +end_frame() void
+        +send_command(sender: Sender~UICommand~, command: UICommand) void
+        +send_commands(sender: Sender~UICommand~, commands: Vec~UICommand~) void
+    }
+    class src_App {
+        -engine: Option~engine::Engine~
+        -last_frame_time: Instant
+        +new(_event_loop: &EventLoop~()~) Self
+    }
+    class src_ApplicationHandler {
+        +resumed(event_loop: &ActiveEventLoop) void
+        +window_event(event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) void
+        +device_event(_event_loop: &ActiveEventLoop, _device_id: DeviceId, event: DeviceEvent) void
+    }
+    class src_Engine {
+        +gpu_context: src_render_GPUContext
+        +renderer: src_render_Renderer
+        +camera_res: src_CameraEngineResource
+        +mouse_pressed: bool
+        +world: src_world_World
+        -dev_ui: src_ui_DevUI
+        -thread_pool: ThreadPool
+        -mesh_channel: Sender~(ChunkCoord, src_world_Chunk, ChunkMesh)>, mpsc::Receiver<(ChunkCoord, src_world_Chunk, ChunkMesh)~
+        -mesh_time_channel: Sender~f64>, mpsc::Receiver<f64~
+        -mesh_time_avg: f64
+        -mesh_count: u64
+        -ui_sender: Sender~UICommand~
+        +new(window: Arc~winit::window::Window~) Result~Self~
+        +update(delta: Duration) void
+        +render() Result~()~
+        +resize(width: u32, height: u32) void
+        +handle_key(event_loop: &ActiveEventLoop, code: KeyCode, is_pressed: bool) void
+        +handle_mouse_scroll(delta: MouseScrollDelta) void
+        +handle_mouse_click(button: &MouseButton, is_pressed: bool) void
+        +handle_mouse_move(delta: (f64, f64)) void
+    }
+    class src_LightUniform {
+        +position: [f32; 3]
+        -padding: u32
+        +color: [f32; 3]
+        -padding2: u32
+    }
+    class src_Default {
+        +default() Self
+    }
+    class src_LightGPUResource {
+        +light_uniform: src_LightUniform
+        +light_bind_group_layout: BindGroupLayout
+        +light_bind_group: BindGroup
+        +light_buffer: Buffer
+        +new(device: Device) Self
+        +desc_layout() BindGroupLayoutDescriptor~'static~
+    }
+    class src_Camera {
+        +position: Point3~f32~
+        -yaw: Rad~f32~
+        -pitch: Rad~f32~
+        +new(position: P, yaw: R, pitch: R) Self
+        +cacl_matrix() Matrix4~f32~
+    }
+    class src_Projection {
+        -aspect: f32
+        -fovy: Rad~f32~
+        -znear: f32
+        -zfar: f32
+        +new(width: u32, height: u32, fovy: F, znear: f32, zfar: f32) Self
+        +resize(width: u32, height: u32) void
+        +calc_matrix() Matrix4~f32~
+    }
+    class src_CameraController {
+        -amount_left: f32
+        -amount_right: f32
+        -amount_forward: f32
+        -amount_backward: f32
+        -amount_up: f32
+        -amount_down: f32
+        -rotate_horizontal: f32
+        -rotate_vertical: f32
+        -scroll: f32
+        -speed: f32
+        -sensitivity: f32
+        +new(speed: f32, sensitivity: f32) Self
+        +handle_key(key: KeyCode, is_pressed: bool) bool
+        +handle_mouse(mouse_dx: f64, mouse_dy: f64) void
+        +handle_mouse_scroll(delta: &MouseScrollDelta) void
+        +update_camera(camera: &mut Camera, dt: Duration, ui_sender: Option~&mpsc::Sender<UICommand>~) void
+    }
+    class src_CameraUniform {
+        -view_position: [f32; 4]
+        -view_proj: [[f32; 4]; 4]
+        +new() Self
+        +update_view_proj(camera: &Camera, projection: &Projection) void
+    }
+    class src_CameraEngineResource {
+        +camera: src_Camera
+        +projection: src_Projection
+        +camera_controller: src_CameraController
+        +new(width: u32, height: u32) Self
+    }
+    class src_CameraGPUResource {
+        +camera_uniform: src_CameraUniform
+        +camera_bind_group_layout: BindGroupLayout
+        +camera_bind_group: BindGroup
+        +camera_buffer: Buffer
+        +new(device: Device) Self
+        +desc_layout() BindGroupLayoutDescriptor~'static~
+    }
+    class src_Vertex {
+        +position: [f32; 3]
+        +normal: [f32; 3]
+        +color: [f32; 3]
+        +ao: f32
+        +new(p: [f32; 3], n: [f32; 3], color: [f32; 3]) Self
+        +desc() VertexBufferLayout~'static~
+    }
+    class src_VoxelType {
+        +is_solid() bool
+        +get_color() [f32; 3]
+    }
+    class src_TryFrom {
+        +try_from(value: u32) Result~Self, Self::Error~
+    }
+    class src_Into {
+        +into(self) u32
+    }
+    class src_Voxel {
+        +world_position: WorldPosition
+        +voxel_type: src_VoxelType
+        +new(world_position: WorldPosition, voxel_type: src_VoxelType) Self
+        +calc_vertices() Vec~src_Vertex~
+        +vertices_side(face: Facing, world_position: &WorldPosition, index_offset: u32) (Vec~Vertex>, Vec<u32~
+        +vertices_side_sized(face: Facing, world_position: &WorldPosition, width: u32, height: u32, index_offset: u32, corner_ao: [f32; 4]) (Vec~Vertex>, Vec<u32~
+        +vertices_side_sized_wo_offset(face: Facing, world_position: &WorldPosition, width: u32, height: u32, color: [f32; 3], corner_ao: [f32; 4]) (Vec~Vertex>, Vec<u32~
+    }
+    src_render_Texture --> src_render_Texture
+    src_render_Renderer --> src_CameraGPUResource
+    src_render_Renderer --> src_LightGPUResource
+    src_render_Renderer --> src_render_Texture
+    src_world_Chunk ..> src_VoxelType
+    src_world_World ..> src_world_Chunk
+    src_world_World ..> src_world_ChunkBorders
+    src_world_TerrainPerlinBuilder ..> src_world_Chunk
+    src_world_TerrainPerlinBuilder ..> src_world_Chunk
+    src_world_ChunkMesh --> src_Vertex
+    src_world_MeshBuilder --> src_Vertex
+    src_world_FaceSpec --> src_world_Axis
+    src_ui_DevUI --> src_render_Renderer
+    src_Engine --> src_render_GPUContext
+    src_Engine --> src_render_Renderer
+    src_Engine --> src_CameraEngineResource
+    src_Engine --> src_world_World
+    src_Engine --> src_ui_DevUI
+    src_Engine --> src_world_Chunk
+    src_Engine --> src_world_Chunk
+    src_LightGPUResource --> src_LightUniform
+    src_CameraEngineResource --> src_Camera
+    src_CameraEngineResource --> src_Projection
+    src_CameraEngineResource --> src_CameraController
+    src_CameraGPUResource --> src_CameraUniform
+    src_Voxel --> src_VoxelType
+    src_Voxel ..> src_Vertex
