@@ -1,8 +1,4 @@
-use std::{
-    collections::BTreeMap,
-    sync::mpsc,
-    time::Instant,
-};
+use std::{collections::BTreeMap, sync::mpsc, time::Instant};
 
 use crate::{
     voxel::{AO_LUT, Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition},
@@ -16,6 +12,13 @@ pub struct ChunkMesh {
 }
 
 impl ChunkMesh {
+    pub fn new_empty() -> Self {
+        Self {
+            vertices: Vec::new(),
+            indices: Vec::new(),
+        }
+    }
+
     pub fn mesh_chunk(chunk: &Chunk) -> Self {
         let mut count_voxels = 0;
         let mut vertices: Vec<Vertex> = Vec::new();
@@ -267,6 +270,10 @@ impl ChunkMesh {
         time_channel: Option<mpsc::Sender<f64>>,
     ) -> Self {
         let before = Instant::now();
+
+        if chunk.is_empty() {
+            return ChunkMesh::new_empty();
+        }
 
         let mut mesh_builder = MeshBuilder::new();
         let padded_chunk = PaddedChunk::from_chunk_and_borders(chunk, chunk_border);

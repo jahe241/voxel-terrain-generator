@@ -1,12 +1,12 @@
 use std::hint::black_box;
 use std::sync::mpsc;
 
-use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use noise::Perlin;
 
 use voxel_terrain_generator::ui::UICommand;
 use voxel_terrain_generator::voxel::VoxelType;
-use voxel_terrain_generator::world::chunk::{Chunk, ChunkBorders, CHUNK_VOXEL_COUNT};
+use voxel_terrain_generator::world::chunk::{CHUNK_VOXEL_COUNT, Chunk, ChunkBorders};
 use voxel_terrain_generator::world::mesher::ChunkMesh;
 use voxel_terrain_generator::world::terrain_builders::TerrainPerlinBuilder;
 use voxel_terrain_generator::world::world::{ChunkState, World};
@@ -31,7 +31,8 @@ fn make_borders(center: &Chunk) -> ChunkBorders {
 }
 
 fn make_scenarios() -> Vec<(&'static str, Chunk)> {
-    let perlin = TerrainPerlinBuilder::build_chunk(Perlin::new(SEED), [0, 0, 0], None);
+    let noise = TerrainPerlinBuilder::build_fast_noise();
+    let perlin = TerrainPerlinBuilder::build_chunk_fast(&noise, [0, 0, 0], None);
     vec![
         ("perlin", perlin),
         ("flat", Chunk::new_flat()),
@@ -40,6 +41,7 @@ fn make_scenarios() -> Vec<(&'static str, Chunk)> {
             Chunk::new(
                 Box::new([VoxelType::Stone; CHUNK_VOXEL_COUNT as usize]),
                 [0, 0, 0],
+                false,
             ),
         ),
         (
@@ -47,6 +49,7 @@ fn make_scenarios() -> Vec<(&'static str, Chunk)> {
             Chunk::new(
                 Box::new([VoxelType::Air; CHUNK_VOXEL_COUNT as usize]),
                 [0, 0, 0],
+                true,
             ),
         ),
     ]

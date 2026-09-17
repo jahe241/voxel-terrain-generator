@@ -55,7 +55,7 @@ impl TerrainPerlinBuilder {
             }
         }
 
-        Chunk::new(Box::new(chunk_data), chunk_coord)
+        Chunk::new(Box::new(chunk_data), chunk_coord, false)
     }
 
     pub fn get_height(noise_function: noise::Perlin, x: i32, z: i32) -> u32 {
@@ -74,6 +74,7 @@ impl TerrainPerlinBuilder {
     ) -> Chunk {
         let before = Instant::now();
         let mut chunk_data = [VoxelType::Air; CHUNK_VOXEL_COUNT as usize];
+        let mut is_empty = true;
         for x_chunk in 0..CHUNK_SIZE {
             for z_chunk in 0..CHUNK_SIZE {
                 let x_world = x_chunk as i32 + (chunk_coord[0] * CHUNK_SIZE as i32);
@@ -97,6 +98,7 @@ impl TerrainPerlinBuilder {
                     } else if y_world <= height as i32 {
                         chunk_data[idx] = VoxelType::Dirt;
                     }
+                    is_empty = false;
                 }
             }
         }
@@ -108,7 +110,7 @@ impl TerrainPerlinBuilder {
             }
         }
 
-        Chunk::new(Box::new(chunk_data), chunk_coord)
+        Chunk::new(Box::new(chunk_data), chunk_coord, is_empty)
     }
 
     pub fn get_height_fast(noise_function: &fastnoise_lite::FastNoiseLite, x: i32, z: i32) -> u32 {

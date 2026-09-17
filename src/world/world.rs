@@ -302,7 +302,7 @@ impl World {
         let mut ret: Vec<(ChunkCoord, Chunk)> = Vec::new();
         for (coord, state) in self.chunks.iter() {
             if let ChunkState::Generated(chunk) = state {
-                if self.are_adjecent_chunk_generated(coord) {
+                if !chunk.is_empty() && self.are_adjecent_chunk_generated(coord) {
                     ret.push((*coord, chunk.clone()));
                 }
             }
@@ -350,7 +350,6 @@ impl World {
         let camera_position = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
         );
-        let noise_clone = self.noise_fn.clone();
         let mut requested: Vec<ChunkCoord> = self
             .chunks
             .iter()

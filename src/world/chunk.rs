@@ -46,11 +46,12 @@ pub struct ChunkBorders {
 pub struct Chunk {
     pub voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>,
     pub coord: ChunkCoord,
+    is_empty: bool,
 }
 
 impl Chunk {
-    pub fn new(voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>, coord: ChunkCoord) -> Self {
-        Self { voxel, coord }
+    pub fn new(voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>, coord: ChunkCoord, is_empty: bool) -> Self {
+        Self { voxel, coord, is_empty }
     }
 
     pub fn idx(x: u32, y: u32, z: u32) -> u32 {
@@ -78,6 +79,10 @@ impl Chunk {
         self.voxel[idx as usize]
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.is_empty
+    }
+
     pub fn new_flat() -> Self {
         let mut voxel = Box::new([VoxelType::Air; CHUNK_VOXEL_COUNT as usize]);
         for x in 0..CHUNK_SIZE {
@@ -94,6 +99,7 @@ impl Chunk {
         Self {
             voxel,
             coord: [0, 0, 0],
+            is_empty: false,
         }
     }
 
