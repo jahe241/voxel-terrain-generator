@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use crate::voxel::{Corner, Edge, Facing, VoxelType};
 
 pub const CHUNK_SIZE: u32 = 32;
@@ -46,30 +48,45 @@ pub struct ChunkBorders {
 pub struct Chunk {
     pub voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>,
     pub coord: ChunkCoord,
-    is_empty: bool,
+    pub is_empty: bool,
 }
 
 impl Chunk {
-    pub fn new(voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>, coord: ChunkCoord, is_empty: bool) -> Self {
-        Self { voxel, coord, is_empty }
+    pub fn new(
+        voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>,
+        coord: ChunkCoord,
+        is_empty: bool,
+    ) -> Self {
+        Self {
+            voxel,
+            coord,
+            is_empty,
+        }
+    }
+
+    pub fn new_empty(coord: ChunkCoord) -> Self {
+        Chunk::new(
+            Box::new([VoxelType::Air; CHUNK_VOXEL_COUNT as usize]),
+            coord,
+            true,
+        )
     }
 
     pub fn idx(x: u32, y: u32, z: u32) -> u32 {
         assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
 
-        let chunk_x = x;
-        let chunk_y = CHUNK_SIZE * y;
+        let chunk_y = y;
+        let chunk_x = CHUNK_SIZE * x;
         let chunk_z = CHUNK_SIZE * CHUNK_SIZE * z;
 
-        chunk_x + chunk_y + chunk_z
+        chunk_y + chunk_x + chunk_z
     }
 
     pub fn coord(idx: u32) -> (u32, u32, u32) {
-        let s = CHUNK_SIZE;
-        let z = (idx / (s * s)) as u32; // strip z (stride S²)
-        let rem = idx % (s * s);
-        let y = (rem / s) as u32; // strip y (stride S)
-        let x = (rem % s) as u32; // remainder is x (stride 1)
+        let z = (idx / (CHUNK_SIZE * CHUNK_SIZE)) as u32; // strip z (stride S²)
+        let rem = idx % (CHUNK_SIZE * CHUNK_SIZE);
+        let x = (rem / CHUNK_SIZE) as u32; // remainder is x (stride S)
+        let y = (rem % CHUNK_SIZE) as u32; // strip y (stride 1)
         assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
         (x, y, z)
     }
@@ -77,6 +94,19 @@ impl Chunk {
     pub fn get(&self, x: u32, y: u32, z: u32) -> VoxelType {
         let idx = Chunk::idx(x, y, z);
         self.voxel[idx as usize]
+    }
+
+    pub fn set_y_slice(&mut self, x: u32, z: u32, y: Range<u32>, voxel_type: VoxelType) {
+        if y.is_empty() {
+            return;
+        }
+        let array_z = z * CHUNK_SIZE * CHUNK_SIZE;
+        let array_x = x * CHUNK_SIZE;
+
+        let y_range_start = array_z + array_x + y.start;
+        let y_range_end = array_z + array_x + y.end;
+        let slice = &mut self.voxel[y_range_start as usize..y_range_end as usize];
+        slice.fill(voxel_type);
     }
 
     pub fn is_empty(&self) -> bool {

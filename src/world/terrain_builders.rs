@@ -1,4 +1,8 @@
-use std::{sync::mpsc, time::Instant};
+use std::{
+    cmp::{max, min},
+    sync::mpsc,
+    time::Instant,
+};
 
 use noise::NoiseFn;
 
@@ -73,8 +77,7 @@ impl TerrainPerlinBuilder {
         time_sender: Option<mpsc::Sender<f64>>,
     ) -> Chunk {
         let before = Instant::now();
-        let mut chunk_data = [VoxelType::Air; CHUNK_VOXEL_COUNT as usize];
-        let mut is_empty = true;
+        let mut chunk = Chunk::new_empty(chunk_coord);
         for x_chunk in 0..CHUNK_SIZE {
             for z_chunk in 0..CHUNK_SIZE {
                 let x_world = x_chunk as i32 + (chunk_coord[0] * CHUNK_SIZE as i32);
@@ -82,24 +85,29 @@ impl TerrainPerlinBuilder {
 
                 let height =
                     TerrainPerlinBuilder::get_height_fast(&noise_function, x_world, z_world);
+                let chunk_height = min(
+                    max(0, height as i32 - chunk.coord[1] * CHUNK_SIZE as i32) as u32,
+                    CHUNK_SIZE,
+                );
 
-                for y_chunk in 0..CHUNK_SIZE {
-                    let y_world = y_chunk as i32 + (chunk_coord[1] * CHUNK_SIZE as i32);
-                    if y_world < 0 {
-                        continue;
-                    }
-                    if y_world > height as i32 {
-                        continue;
-                    }
-
-                    let idx = Chunk::idx(x_chunk, y_chunk, z_chunk) as usize;
-                    if y_world <= STONE_HEIGHT as i32 {
-                        chunk_data[idx] = VoxelType::Stone
-                    } else if y_world <= height as i32 {
-                        chunk_data[idx] = VoxelType::Dirt;
-                    }
-                    is_empty = false;
+                if chunk_height <= 0 {
+                    continue;
                 }
+                let chunk_stone_height = min(
+                    max(
+                        0,
+                        min(STONE_HEIGHT, height) as i32 - (chunk.coord[1] * CHUNK_SIZE as i32),
+                    ) as u32,
+                    CHUNK_SIZE,
+                );
+                chunk.set_y_slice(x_chunk, z_chunk, 0..chunk_stone_height, VoxelType::Stone);
+                chunk.set_y_slice(
+                    x_chunk,
+                    z_chunk,
+                    min(chunk_stone_height, chunk_height)..chunk_height,
+                    VoxelType::Dirt,
+                );
+                chunk.is_empty = false;
             }
         }
 
@@ -110,7 +118,7 @@ impl TerrainPerlinBuilder {
             }
         }
 
-        Chunk::new(Box::new(chunk_data), chunk_coord, is_empty)
+        chunk
     }
 
     pub fn get_height_fast(noise_function: &fastnoise_lite::FastNoiseLite, x: i32, z: i32) -> u32 {
