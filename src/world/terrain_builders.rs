@@ -13,8 +13,8 @@ use crate::{
 
 pub const STONE_HEIGHT: u32 = 10;
 
-pub const PERLIN_FREQUENCY: f64 = 0.25f64;
-pub const DOMAIN_WARP_AMP: f32 = 30.0;
+pub const PERLIN_FREQUENCY: f64 = 0.009f64;
+pub const DOMAIN_WARP_AMP: f32 = 50.0;
 
 pub struct TerrainPerlinBuilder {}
 
@@ -83,8 +83,13 @@ impl TerrainPerlinBuilder {
                 let x_world = x_chunk as i32 + (chunk_coord[0] * CHUNK_SIZE as i32);
                 let z_world = z_chunk as i32 + (chunk_coord[2] * CHUNK_SIZE as i32);
 
-                let height =
-                    TerrainPerlinBuilder::get_height_fast(&noise_function, x_world, z_world);
+                let (domain_x, domain_y) =
+                    noise_function.domain_warp_2d(x_world as f32, z_world as f32);
+                let height = TerrainPerlinBuilder::get_height_fast(
+                    &noise_function,
+                    domain_x as i32,
+                    domain_y as i32,
+                );
                 let chunk_height = min(
                     max(0, height as i32 - chunk.coord[1] * CHUNK_SIZE as i32) as u32,
                     CHUNK_SIZE,
@@ -122,10 +127,7 @@ impl TerrainPerlinBuilder {
     }
 
     pub fn get_height_fast(noise_function: &fastnoise_lite::FastNoiseLite, x: i32, z: i32) -> u32 {
-        let noise_value = noise_function.get_noise_2d(
-            x as f32 * PERLIN_FREQUENCY as f32,
-            z as f32 * PERLIN_FREQUENCY as f32,
-        );
+        let noise_value = noise_function.get_noise_2d(x as f32, z as f32);
         let noise_value = (noise_value + 1f32) * 0.5f32;
         let noise_value = noise_value;
         let height = (noise_value * CHUNK_SIZE as f32 * 3.).round() as u32;

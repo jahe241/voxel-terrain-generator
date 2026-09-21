@@ -52,7 +52,7 @@ impl World {
     pub fn new(ui_sender: mpsc::Sender<UICommand>) -> Self {
         let chunks = ChunkMap::new();
         let perlin_function = noise::Perlin::new(420);
-        let fast_noise = fastnoise_lite::FastNoiseLite::with_seed(420);
+        let fast_noise = TerrainPerlinBuilder::build_fast_noise();
 
         Self {
             chunks,
