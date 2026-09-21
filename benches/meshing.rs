@@ -2,7 +2,6 @@ use std::hint::black_box;
 use std::sync::mpsc;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use noise::Perlin;
 
 use voxel_terrain_generator::ui::UICommand;
 use voxel_terrain_generator::voxel::VoxelType;
@@ -10,8 +9,6 @@ use voxel_terrain_generator::world::chunk::{CHUNK_VOXEL_COUNT, Chunk, ChunkBorde
 use voxel_terrain_generator::world::mesher::ChunkMesh;
 use voxel_terrain_generator::world::terrain_builders::TerrainPerlinBuilder;
 use voxel_terrain_generator::world::world::{ChunkState, World};
-
-const SEED: u32 = 420;
 
 fn make_borders(center: &Chunk) -> ChunkBorders {
     let (sender, _receiver) = mpsc::channel::<UICommand>();
@@ -55,22 +52,6 @@ fn make_scenarios() -> Vec<(&'static str, Chunk)> {
     ]
 }
 
-fn generation_benchmarks(c: &mut Criterion) {
-    let noise = Perlin::new(SEED);
-    let mut group = c.benchmark_group("generation");
-    group.throughput(Throughput::Elements(CHUNK_VOXEL_COUNT as u64));
-    for (name, coord) in [
-        ("surface", [0, 0, 0]),
-        ("underground", [0, -1, 0]),
-        ("sky", [0, 1, 0]),
-    ] {
-        group.bench_function(BenchmarkId::new("perlin", name), |b| {
-            b.iter(|| TerrainPerlinBuilder::build_chunk(noise.clone(), coord, None))
-        });
-    }
-    group.finish();
-}
-
 fn meshing_benchmarks(c: &mut Criterion) {
     let mut group = c.benchmark_group("meshing");
     group.throughput(Throughput::Elements(CHUNK_VOXEL_COUNT as u64));
@@ -98,5 +79,5 @@ fn meshing_benchmarks(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, generation_benchmarks, meshing_benchmarks);
+criterion_group!(benches, meshing_benchmarks);
 criterion_main!(benches);

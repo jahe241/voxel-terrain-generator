@@ -37,5 +37,9 @@ fs_extra = "1.2"
 glob = "0.3"
 
 [[bench]]
-name="generation_n_meshing"
+name="generation"
+harness=false
+
+[[bench]]
+name="meshing"
 harness=false
