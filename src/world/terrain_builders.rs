@@ -7,8 +7,9 @@ use std::{
 use noise::NoiseFn;
 
 use crate::{
+    utils::interpolation::bilinear_interpolation,
     voxel::VoxelType,
-    world::chunk::{CHUNK_SIZE, CHUNK_VOXEL_COUNT, Chunk, ChunkCoord},
+    world::chunk::{CHUNK_SIZE, CHUNK_SIZE_USIZE, CHUNK_VOXEL_COUNT, Chunk, ChunkCoord},
 };
 
 pub const STONE_HEIGHT: u32 = 10;
@@ -17,6 +18,9 @@ pub const PERLIN_FREQUENCY: f64 = 0.009f64;
 pub const DOMAIN_WARP_AMP: f32 = 50.0;
 
 pub const INTERPOLATION_SQUARE_SIZE: usize = 4;
+const PERLIN_MAP_SIZE: usize = CHUNK_SIZE_USIZE / INTERPOLATION_SQUARE_SIZE + 1;
+
+type HeightMap = [u32; CHUNK_SIZE_USIZE * CHUNK_SIZE_USIZE];
 
 pub struct TerrainPerlinBuilder {}
 
@@ -127,6 +131,54 @@ impl TerrainPerlinBuilder {
         chunk
     }
 
+    pub fn build_chunk_faster(
+        noise_function: &fastnoise_lite::FastNoiseLite,
+        chunk_coord: ChunkCoord,
+        time_sender: Option<mpsc::Sender<f64>>,
+    ) -> Chunk {
+        let before = Instant::now();
+        let mut chunk = Chunk::new_empty(chunk_coord);
+        let heightmap = Self::build_heightmap_fast(noise_function, chunk_coord);
+        for (idx, height) in heightmap.into_iter().enumerate() {
+            let x_chunk = idx % CHUNK_SIZE_USIZE;
+            let z_chunk = idx / CHUNK_SIZE_USIZE;
+            let chunk_height = min(
+                max(0, height as i32 - chunk.coord[1] * CHUNK_SIZE as i32) as u32,
+                CHUNK_SIZE,
+            );
+            if chunk_height == 0 {
+                continue;
+            }
+            let chunk_stone_height = min(
+                max(
+                    0,
+                    min(STONE_HEIGHT, height) as i32 - (chunk.coord[1] * CHUNK_SIZE as i32),
+                ) as u32,
+                CHUNK_SIZE,
+            );
+            chunk.set_y_slice(
+                x_chunk as u32,
+                z_chunk as u32,
+                0..chunk_stone_height,
+                VoxelType::Stone,
+            );
+            chunk.set_y_slice(
+                x_chunk as u32,
+                z_chunk as u32,
+                chunk_stone_height..chunk_height,
+                VoxelType::Dirt,
+            );
+            chunk.is_empty = false;
+        }
+        let after = Instant::now();
+        if let Some(sender) = time_sender
+            && let Err(e) = sender.send((after - before).as_secs_f64())
+        {
+            eprint!("Could not send generation time: {}", e);
+        }
+        chunk
+    }
+
     pub fn get_height_fast(noise_function: &fastnoise_lite::FastNoiseLite, x: i32, z: i32) -> u32 {
         let noise_value = noise_function.get_noise_2d(x as f32, z as f32);
         let noise_value = (noise_value + 1f32) * 0.5f32;
@@ -141,5 +193,55 @@ impl TerrainPerlinBuilder {
         noise.set_domain_warp_type(Some(fastnoise_lite::DomainWarpType::OpenSimplex2));
         noise.set_domain_warp_amp(Some(DOMAIN_WARP_AMP));
         noise
+    }
+
+    #[allow(clippy::needless_range_loop)]
+    pub fn build_noise_map(
+        noise_function: &fastnoise_lite::FastNoiseLite,
+        chunk_coord: ChunkCoord,
+    ) -> [[u32; PERLIN_MAP_SIZE]; PERLIN_MAP_SIZE] {
+        let mut out = [[0u32; PERLIN_MAP_SIZE]; PERLIN_MAP_SIZE];
+        for x in 0..PERLIN_MAP_SIZE {
+            let x_chunk = x * INTERPOLATION_SQUARE_SIZE;
+            let x_world = x_chunk as i32 + chunk_coord[0] * CHUNK_SIZE as i32;
+            for z in 0..PERLIN_MAP_SIZE {
+                let z_chunk = z * INTERPOLATION_SQUARE_SIZE;
+                let z_world = z_chunk as i32 + chunk_coord[2] * CHUNK_SIZE as i32;
+                let (domain_x, domain_z) = noise_function.domain_warp_2d(x_world as f32, z_world as f32);
+                out[x][z] = Self::get_height_fast(noise_function, domain_x as i32, domain_z as i32);
+            }
+        }
+        out
+    }
+
+    #[allow(clippy::needless_range_loop)]
+    pub fn build_heightmap_fast(
+        noise_function: &fastnoise_lite::FastNoiseLite,
+        chunk_coord: ChunkCoord,
+    ) -> HeightMap {
+        let mut out: HeightMap = [0u32; CHUNK_SIZE_USIZE * CHUNK_SIZE_USIZE];
+        let perlin_map = Self::build_noise_map(noise_function, chunk_coord);
+        for x in 0..PERLIN_MAP_SIZE - 1 {
+            for z in 0..PERLIN_MAP_SIZE - 1 {
+                let q11 = perlin_map[x][z] as f32;
+                let q21 = perlin_map[x + 1][z] as f32;
+                let q12 = perlin_map[x][z + 1] as f32;
+                let q22 = perlin_map[x + 1][z + 1] as f32;
+                let interpolated_square = bilinear_interpolation(q11, q12, q21, q22);
+
+                let x_begin = x * INTERPOLATION_SQUARE_SIZE;
+                let z_begin = z * INTERPOLATION_SQUARE_SIZE;
+                for ix in 0..INTERPOLATION_SQUARE_SIZE {
+                    for iz in 0..INTERPOLATION_SQUARE_SIZE {
+                        let out_idx_x = x_begin + ix;
+                        let out_idx_z = (z_begin + iz) * CHUNK_SIZE_USIZE;
+                        let out_idx = out_idx_x + out_idx_z;
+                        out[out_idx] =
+                            interpolated_square[ix + INTERPOLATION_SQUARE_SIZE * iz] as u32;
+                    }
+                }
+            }
+        }
+        out
     }
 }

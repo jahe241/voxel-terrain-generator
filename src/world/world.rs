@@ -384,7 +384,7 @@ impl World {
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
             thread_pool.execute(move || {
-                let chunk = TerrainPerlinBuilder::build_chunk_fast(
+                let chunk = TerrainPerlinBuilder::build_chunk_faster(
                     &fast_noise_clone,
                     coord_clone,
                     Some(time_sender),
