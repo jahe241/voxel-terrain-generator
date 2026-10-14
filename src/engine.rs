@@ -148,6 +148,10 @@ impl Engine {
                     format!("{:.0}", 1f64 / delta.as_secs_f64()),
                 ),
                 UICommand::Message(
+                    "Frame time".to_string(),
+                    format!("{:.0} ms", delta.as_secs_f64() * 1000.0),
+                ),
+                UICommand::Message(
                     "Average Mesh Time".to_string(),
                     format!("{:.2}us", self.mesh_time_avg * 1000f64 * 1000f64),
                 ),

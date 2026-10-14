@@ -14,8 +14,8 @@ use crate::{
 
 pub const STONE_HEIGHT: u32 = 10;
 
-pub const PERLIN_FREQUENCY: f64 = 0.009f64;
-pub const DOMAIN_WARP_AMP: f32 = 50.0;
+pub const PERLIN_FREQUENCY: f64 = 0.025f64;
+pub const DOMAIN_WARP_AMP: f32 = 30.0;
 
 pub const INTERPOLATION_SQUARE_SIZE: usize = 4;
 const PERLIN_MAP_SIZE: usize = CHUNK_SIZE_USIZE / INTERPOLATION_SQUARE_SIZE + 1;

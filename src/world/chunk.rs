@@ -73,7 +73,7 @@ impl Chunk {
     }
 
     pub fn idx(x: u32, y: u32, z: u32) -> u32 {
-        assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
+        debug_assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
 
         let chunk_y = y;
         let chunk_x = CHUNK_SIZE * x;
@@ -87,7 +87,7 @@ impl Chunk {
         let rem = idx % (CHUNK_SIZE * CHUNK_SIZE);
         let x = rem / CHUNK_SIZE; // remainder is x (stride S)
         let y = rem % CHUNK_SIZE; // strip y (stride 1)
-        assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
+        debug_assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
         (x, y, z)
     }
 
@@ -493,9 +493,9 @@ impl PaddedChunk {
     }
 
     pub fn is_solid(&self, x: i32, y: i32, z: i32) -> bool {
-        assert!(x >= -1 && x <= CHUNK_SIZE as i32);
-        assert!(y >= -1 && y <= CHUNK_SIZE as i32);
-        assert!(z >= -1 && z <= CHUNK_SIZE as i32);
+        debug_assert!(x >= -1 && x <= CHUNK_SIZE as i32);
+        debug_assert!(y >= -1 && y <= CHUNK_SIZE as i32);
+        debug_assert!(z >= -1 && z <= CHUNK_SIZE as i32);
 
         let padded_x = (x + 1) as u64;
         let padded_y = (y + 1) as u64;
@@ -517,6 +517,6 @@ pub mod chunk_test {
     pub fn test_idx() {
         let idx = Chunk::idx(1, 0, 0);
         let coord = Chunk::coord(idx);
-        assert_eq!(coord, (1, 0, 0));
+        debug_assert_eq!(coord, (1, 0, 0));
     }
 }
