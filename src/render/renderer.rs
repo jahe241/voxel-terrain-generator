@@ -94,7 +94,7 @@ impl Renderer {
     ) {
         for mesh in meshes.iter() {
             // If the map contains the key, then  the chunk will be remeshed and no new buffer is created
-            if mesh.1.vertices.len() <= 0 {
+            if mesh.1.vertices.is_empty() {
                 continue;
             }
             let vertex_buffer =

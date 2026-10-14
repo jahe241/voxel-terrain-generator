@@ -1,7 +1,4 @@
-use std::{
-    sync::Arc,
-    time::Instant,
-};
+use std::{sync::Arc, time::Instant};
 
 use winit::{
     application::ApplicationHandler,
@@ -98,10 +95,10 @@ impl ApplicationHandler for App {
         _device_id: winit::event::DeviceId,
         event: winit::event::DeviceEvent,
     ) {
-        if let DeviceEvent::MouseMotion { delta } = event {
-            if let Some(state) = &mut self.engine {
-                state.handle_mouse_move(delta);
-            }
+        if let DeviceEvent::MouseMotion { delta } = event
+            && let Some(state) = &mut self.engine
+        {
+            state.handle_mouse_move(delta);
         }
     }
 }

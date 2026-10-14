@@ -203,7 +203,7 @@ impl CameraController {
             );
         }
 
-        camera.position += (scrollward * self.scroll * dt * self.speed);
+        camera.position += scrollward * self.scroll * dt * self.speed;
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just

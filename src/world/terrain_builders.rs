@@ -54,9 +54,10 @@ impl TerrainPerlinBuilder {
 
         let after = Instant::now();
         if let Some(sender) = time_sender
-            && let Err(e) = sender.send((after - before).as_secs_f64()) {
-                eprint!("Could not send generation time: {}", e);
-            }
+            && let Err(e) = sender.send((after - before).as_secs_f64())
+        {
+            eprint!("Could not send generation time: {}", e);
+        }
 
         Chunk::new(Box::new(chunk_data), chunk_coord, false)
     }
@@ -66,7 +67,6 @@ impl TerrainPerlinBuilder {
             noise_function.get([x as f64 * PERLIN_FREQUENCY, z as f64 * PERLIN_FREQUENCY]);
         let noise_value = (noise_value + 1f64) * 0.5f64;
 
-        
         (noise_value * CHUNK_SIZE as f64).round() as u32
     }
 
@@ -94,7 +94,7 @@ impl TerrainPerlinBuilder {
                     CHUNK_SIZE,
                 );
 
-                if chunk_height <= 0 {
+                if chunk_height == 0 {
                     continue;
                 }
                 let chunk_stone_height = min(
@@ -117,9 +117,10 @@ impl TerrainPerlinBuilder {
 
         let after = Instant::now();
         if let Some(sender) = time_sender
-            && let Err(e) = sender.send((after - before).as_secs_f64()) {
-                eprint!("Could not send generation time: {}", e);
-            }
+            && let Err(e) = sender.send((after - before).as_secs_f64())
+        {
+            eprint!("Could not send generation time: {}", e);
+        }
 
         chunk
     }
@@ -127,8 +128,7 @@ impl TerrainPerlinBuilder {
     pub fn get_height_fast(noise_function: &fastnoise_lite::FastNoiseLite, x: i32, z: i32) -> u32 {
         let noise_value = noise_function.get_noise_2d(x as f32, z as f32);
         let noise_value = (noise_value + 1f32) * 0.5f32;
-        let noise_value = noise_value;
-        
+
         (noise_value * CHUNK_SIZE as f32 * 3.).round() as u32
     }
 

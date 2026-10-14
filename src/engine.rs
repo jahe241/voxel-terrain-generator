@@ -23,6 +23,11 @@ use crate::{
 
 pub const THREAD_COUNT: usize = 10;
 
+type EngineChannels = (
+    mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
+    mpsc::Receiver<(ChunkCoord, Chunk, ChunkMesh)>,
+);
+
 pub struct Engine {
     pub gpu_context: context::GPUContext,
     pub renderer: renderer::Renderer,
@@ -34,10 +39,7 @@ pub struct Engine {
 
     thread_pool: threadpool::ThreadPool,
 
-    mesh_channel: (
-        mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
-        mpsc::Receiver<(ChunkCoord, Chunk, ChunkMesh)>,
-    ),
+    mesh_channel: EngineChannels,
 
     mesh_time_channel: (mpsc::Sender<f64>, mpsc::Receiver<f64>),
     mesh_time_avg: f64,
@@ -76,9 +78,11 @@ impl Engine {
     }
 
     pub fn update(&mut self, delta: Duration) {
-        self.camera_res
-            .camera_controller
-            .update_camera(&mut self.camera_res.camera, delta, Some(&self.ui_sender));
+        self.camera_res.camera_controller.update_camera(
+            &mut self.camera_res.camera,
+            delta,
+            Some(&self.ui_sender),
+        );
 
         self.world
             .update(&self.camera_res.camera, &self.thread_pool);
@@ -95,8 +99,11 @@ impl Engine {
 
             let time_sender = self.mesh_time_channel.0.clone();
             self.thread_pool.execute(move || {
-                let chunk_mesh =
-                    ChunkMesh::mesh_chunk_greedy_fast(&chunk_clone, &chunk_borders, Some(time_sender));
+                let chunk_mesh = ChunkMesh::mesh_chunk_greedy_fast(
+                    &chunk_clone,
+                    &chunk_borders,
+                    Some(time_sender),
+                );
                 if let Err(e) = sender_clone.send((coord_clone, chunk_clone, chunk_mesh)) {
                     println!("Error in meshing thread: {}", e);
                 }
@@ -136,7 +143,10 @@ impl Engine {
         DevUI::send_commands(
             &self.ui_sender,
             vec![
-                UICommand::Message("FPS".to_string(), format!("{:.0}", 1f64 / delta.as_secs_f64())),
+                UICommand::Message(
+                    "FPS".to_string(),
+                    format!("{:.0}", 1f64 / delta.as_secs_f64()),
+                ),
                 UICommand::Message(
                     "Average Mesh Time".to_string(),
                     format!("{:.2}us", self.mesh_time_avg * 1000f64 * 1000f64),

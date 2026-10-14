@@ -206,6 +206,7 @@ impl ChunkMesh {
         };
 
         // Z faces: bit = z, row indexed by (y, x)
+        #[allow(clippy::needless_range_loop)]
         for y in 0..CHUNK_SIZE as usize {
             for x in 0..CHUNK_SIZE as usize {
                 let m = z_mask[y][x];
@@ -225,6 +226,7 @@ impl ChunkMesh {
         }
 
         // Y faces: bit = y, row indexed by (z, x)
+        #[allow(clippy::needless_range_loop)]
         for z in 0..CHUNK_SIZE as usize {
             for x in 0..CHUNK_SIZE as usize {
                 let m = y_mask[z][x];
@@ -244,6 +246,7 @@ impl ChunkMesh {
         }
 
         // X faces: bit = x, row indexed by (z, y)
+        #[allow(clippy::needless_range_loop)]
         for z in 0..CHUNK_SIZE as usize {
             for y in 0..CHUNK_SIZE as usize {
                 let m = x_mask[z][y];
@@ -310,6 +313,7 @@ impl ChunkMesh {
         }
 
         // Iterate over each Face direction
+        #[allow(clippy::needless_range_loop)]
         for spec in FACES {
             for block_type in 0..BLOCK_TYPES_LEN {
                 for slice in 0..CHUNK_SIZE_USIZE {
@@ -461,8 +465,8 @@ fn greedy_merge_fast(mask: &mut [u32; CHUNK_SIZE_USIZE]) -> Vec<GreedyRect> {
             {
                 grow_height += 1;
             }
-            for row_idx in mask_row..mask_row + grow_height {
-                mask[row_idx] &= !grow_window;
+            for mask_row_value in mask.iter_mut().skip(mask_row).take(grow_height) {
+                *mask_row_value &= !grow_window;
             }
             ret.push(GreedyRect {
                 row: mask_row,

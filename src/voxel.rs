@@ -115,11 +115,7 @@ pub enum VoxelType {
 
 impl VoxelType {
     pub fn is_solid(&self) -> bool {
-        if let VoxelType::Air = self {
-            false
-        } else {
-            true
-        }
+        !matches!(self, VoxelType::Air)
     }
 
     pub fn get_color(&self) -> [f32; 3] {

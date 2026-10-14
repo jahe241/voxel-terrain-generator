@@ -83,10 +83,10 @@ impl Chunk {
     }
 
     pub fn coord(idx: u32) -> (u32, u32, u32) {
-        let z = (idx / (CHUNK_SIZE * CHUNK_SIZE)); // strip z (stride S²)
+        let z = idx / (CHUNK_SIZE * CHUNK_SIZE); // strip z (stride S²)
         let rem = idx % (CHUNK_SIZE * CHUNK_SIZE);
-        let x = (rem / CHUNK_SIZE); // remainder is x (stride S)
-        let y = (rem % CHUNK_SIZE); // strip y (stride 1)
+        let x = rem / CHUNK_SIZE; // remainder is x (stride S)
+        let y = rem % CHUNK_SIZE; // strip y (stride 1)
         assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
         (x, y, z)
     }

@@ -30,16 +30,17 @@ pub enum ChunkState {
 }
 
 pub type ChunkMap = HashMap<ChunkCoord, ChunkState>;
+type MeshChannles = (
+    mpsc::Sender<(ChunkCoord, Chunk)>,
+    mpsc::Receiver<(ChunkCoord, Chunk)>,
+);
 
 pub struct World {
     pub chunks: ChunkMap,
     pub sun_position: WorldPosition,
     pub noise_fn: noise::Perlin,
     pub fast_noise_fn: Arc<fastnoise_lite::FastNoiseLite>,
-    generating_channel: (
-        mpsc::Sender<(ChunkCoord, Chunk)>,
-        mpsc::Receiver<(ChunkCoord, Chunk)>,
-    ),
+    generating_channel: MeshChannles,
 
     generation_count: u64,
     generation_time_avg: f64,
@@ -116,73 +117,73 @@ impl World {
         };
 
         let left_back = {
-            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1], chunk_coord[2]-1])
+            self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk left back (-x,-z)")
                 .get_edge(Edge::RightFront)
         };
 
         let left_front = {
-            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1], chunk_coord[2]+1])
+            self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2] + 1])
                 .expect("Chunk left front (-x,+z)")
                 .get_edge(Edge::RightBack)
         };
 
         let right_back = {
-            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1], chunk_coord[2]-1])
+            self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk right back (+x,-z)")
                 .get_edge(Edge::LeftFront)
         };
 
         let right_front = {
-            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1], chunk_coord[2]+1])
+            self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2] + 1])
                 .expect("Chunk right front (+x,+z)")
                 .get_edge(Edge::LeftBack)
         };
 
         let left_down = {
-            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]])
+            self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] - 1, chunk_coord[2]])
                 .expect("Chunk left down (-x,-y)")
                 .get_edge(Edge::RightUp)
         };
 
         let left_up = {
-            self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]])
+            self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] + 1, chunk_coord[2]])
                 .expect("Chunk left up (-x,+y)")
                 .get_edge(Edge::RightDown)
         };
 
         let right_down = {
-            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]])
+            self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] - 1, chunk_coord[2]])
                 .expect("Chunk right down (+x,-y)")
                 .get_edge(Edge::LeftUp)
         };
 
         let right_up = {
-            self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]])
+            self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] + 1, chunk_coord[2]])
                 .expect("Chunk right up (+x,+y)")
                 .get_edge(Edge::LeftDown)
         };
 
         let down_back = {
-            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]-1, chunk_coord[2]-1])
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2] - 1])
                 .expect("Chunk down back (-y,-z)")
                 .get_edge(Edge::UpFront)
         };
 
         let down_front = {
-            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]-1, chunk_coord[2]+1])
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2] + 1])
                 .expect("Chunk down front (-y,+z)")
                 .get_edge(Edge::UpBack)
         };
 
         let up_back = {
-            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]+1, chunk_coord[2]-1])
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2] - 1])
                 .expect("Chunk up back (+y,-z)")
                 .get_edge(Edge::DownFront)
         };
 
         let up_front = {
-            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1]+1, chunk_coord[2]+1])
+            self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2] + 1])
                 .expect("Chunk up front (+y,+z)")
                 .get_edge(Edge::DownBack)
         };
@@ -190,60 +191,76 @@ impl World {
         let mut corners: u8 = 0;
 
         // Left Down Back
-        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]-1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] - 1, chunk_coord[2] - 1])
             .expect("Chunk left down back (-x,-y,-z)")
-            .get_corner(Corner::RightUpFront) {
-                corners |= 1 << 0;
-            }
+            .get_corner(Corner::RightUpFront)
+        {
+            corners |= 1 << 0;
+        }
 
         // Left Down Front
-        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]-1, chunk_coord[2]+1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] - 1, chunk_coord[2] + 1])
             .expect("Chunk left down front (-x,-y,+z)")
-            .get_corner(Corner::RightUpBack) {
-                corners |= 1 << 1;
-            }
+            .get_corner(Corner::RightUpBack)
+        {
+            corners |= 1 << 1;
+        }
 
         // Left Up Back
-        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]-1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] + 1, chunk_coord[2] - 1])
             .expect("Chunk left up back (-x,+y,-z)")
-            .get_corner(Corner::RightDownFront) {
-                corners |= 1 << 2;
-            }
+            .get_corner(Corner::RightDownFront)
+        {
+            corners |= 1 << 2;
+        }
 
         // Left Up Front
-        if self.get_chunk_data(&[chunk_coord[0]-1, chunk_coord[1]+1, chunk_coord[2]+1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] + 1, chunk_coord[2] + 1])
             .expect("Chunk left up front (-x,+y,+z)")
-            .get_corner(Corner::RightDownBack) {
-                corners |= 1 << 3;
-            }
+            .get_corner(Corner::RightDownBack)
+        {
+            corners |= 1 << 3;
+        }
 
         // Right Down Back
-        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]-1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] - 1, chunk_coord[2] - 1])
             .expect("Chunk right down back (+x,-y,-z)")
-            .get_corner(Corner::LeftUpFront) {
-                corners |= 1 << 4;
-            }
+            .get_corner(Corner::LeftUpFront)
+        {
+            corners |= 1 << 4;
+        }
 
         // Right Down Front
-        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]-1, chunk_coord[2]+1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] - 1, chunk_coord[2] + 1])
             .expect("Chunk right down front (+x,-y,+z)")
-            .get_corner(Corner::LeftUpBack) {
-                corners |= 1 << 5;
-            }
+            .get_corner(Corner::LeftUpBack)
+        {
+            corners |= 1 << 5;
+        }
 
         // Right Up Back
-        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]-1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] + 1, chunk_coord[2] - 1])
             .expect("Chunk right up back (+x,+y,-z)")
-            .get_corner(Corner::LeftDownFront) {
-                corners |= 1 << 6;
-            }
+            .get_corner(Corner::LeftDownFront)
+        {
+            corners |= 1 << 6;
+        }
 
         // Right Up Front
-        if self.get_chunk_data(&[chunk_coord[0]+1, chunk_coord[1]+1, chunk_coord[2]+1])
+        if self
+            .get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] + 1, chunk_coord[2] + 1])
             .expect("Chunk right up front (+x,+y,+z)")
-            .get_corner(Corner::LeftDownBack) {
-                corners |= 1 << 7;
-            }
+            .get_corner(Corner::LeftDownBack)
+        {
+            corners |= 1 << 7;
+        }
 
         ChunkBorders {
             up,
@@ -264,7 +281,7 @@ impl World {
             down_front,
             up_back,
             up_front,
-            corners
+            corners,
         }
     }
 
@@ -302,9 +319,11 @@ impl World {
         let mut ret: Vec<(ChunkCoord, Chunk)> = Vec::new();
         for (coord, state) in self.chunks.iter() {
             if let ChunkState::Generated(chunk) = state
-                && !chunk.is_empty() && self.are_adjecent_chunk_generated(coord) {
-                    ret.push((*coord, chunk.clone()));
-                }
+                && !chunk.is_empty()
+                && self.are_adjecent_chunk_generated(coord)
+            {
+                ret.push((*coord, chunk.clone()));
+            }
         }
         ret
     }
@@ -333,7 +352,9 @@ impl World {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
                 for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
-                    self.chunks.entry(chunk_coord).or_insert(ChunkState::Requested);
+                    self.chunks
+                        .entry(chunk_coord)
+                        .or_insert(ChunkState::Requested);
                 }
             }
         }
@@ -363,8 +384,11 @@ impl World {
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
             thread_pool.execute(move || {
-                let chunk =
-                    TerrainPerlinBuilder::build_chunk_fast(&fast_noise_clone, coord_clone, Some(time_sender));
+                let chunk = TerrainPerlinBuilder::build_chunk_fast(
+                    &fast_noise_clone,
+                    coord_clone,
+                    Some(time_sender),
+                );
                 if let Err(e) = sender_clone.send((coord_clone, chunk)) {
                     eprint!("Could not send generation data: {}", e);
                 }
@@ -417,7 +441,8 @@ impl World {
                 self.generation_time_avg = generation_time_batch_avg;
             } else {
                 const ALPHA: f64 = 0.01;
-                self.generation_time_avg += ALPHA * (generation_time_batch_avg - self.generation_time_avg);
+                self.generation_time_avg +=
+                    ALPHA * (generation_time_batch_avg - self.generation_time_avg);
             }
 
             self.generation_count += generation_time_batch_count;
