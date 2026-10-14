@@ -8,7 +8,14 @@ pub fn bilinear_interpolation(
     q22: f32,
 ) -> [f32; INTERPOLATION_SQUARE_SIZE * INTERPOLATION_SQUARE_SIZE] {
     let mut out = [0f32; INTERPOLATION_SQUARE_SIZE * INTERPOLATION_SQUARE_SIZE];
+
+    out[0] = q11;
+    out[INTERPOLATION_SQUARE_SIZE - 1] = q21;
+    out[INTERPOLATION_SQUARE_SIZE * INTERPOLATION_SQUARE_SIZE - INTERPOLATION_SQUARE_SIZE] = q12;
+    out[INTERPOLATION_SQUARE_SIZE * INTERPOLATION_SQUARE_SIZE - 1] = q22;
+
     const EDGE: usize = INTERPOLATION_SQUARE_SIZE - 1;
+
     for x in 0..INTERPOLATION_SQUARE_SIZE {
         let left_contribute_factor = (EDGE - x) as f32 / (EDGE) as f32;
         let right_contrib_factor = x as f32 / EDGE as f32;
