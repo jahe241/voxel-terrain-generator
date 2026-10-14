@@ -1,5 +1,6 @@
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use noise::Perlin;
+use std::hint::black_box;
 
 use voxel_terrain_generator::world::chunk::{CHUNK_VOXEL_COUNT, Chunk};
 use voxel_terrain_generator::world::terrain_builders::TerrainPerlinBuilder;
@@ -17,13 +18,16 @@ fn generation_benchmarks(c: &mut Criterion) {
         ("sky", [0, 1, 0]),
     ] {
         group.bench_function(BenchmarkId::new("perlin", name), |b| {
-            b.iter(|| TerrainPerlinBuilder::build_chunk(noise.clone(), coord, None))
+            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk(noise.clone(), coord, None)))
         });
         group.bench_function(BenchmarkId::new("fast_perlin", name), |b| {
-            b.iter(|| TerrainPerlinBuilder::build_chunk_fast(&fast_noise, coord, None))
+            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk_fast(&fast_noise, coord, None)))
+        });
+        group.bench_function(BenchmarkId::new("fast_perlin_interpolated", name), |b| {
+            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk_faster(&fast_noise, coord, None)))
         });
     }
-    group.bench_function("flat", |b| b.iter(Chunk::new_flat));
+    group.bench_function("flat", |b| b.iter(|| black_box(Chunk::new_flat())));
     group.finish();
 }
 
