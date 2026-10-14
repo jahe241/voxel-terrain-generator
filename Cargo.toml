@@ -43,3 +43,12 @@ harness=false
 [[bench]]
 name="meshing"
 harness=false
+
+[lints.rust]
+unsafe_code = "warn"
+
+[lints.clippy]
+# Standard lint groups warn; correctness stays deny-by-default (kept
+# explicit so it doesn't get silently downgraded by future edits).
+all = { level = "warn", priority = -1 }
+correctness = { level = "deny", priority = 1 }
