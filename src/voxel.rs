@@ -144,9 +144,9 @@ impl TryFrom<u32> for VoxelType {
     }
 }
 
-impl Into<u32> for VoxelType {
-    fn into(self) -> u32 {
-        match self {
+impl From<VoxelType> for u32 {
+    fn from(val: VoxelType) -> Self {
+        match val {
             VoxelType::Air => 0,
             VoxelType::Dirt => 1,
             VoxelType::Stone => 2,
@@ -206,9 +206,9 @@ impl Voxel {
     pub fn calc_vertices(&self) -> Vec<Vertex> {
         let mut vertices = Vec::from(VERTICES);
         for vertex in vertices.iter_mut() {
-            vertex.position[0] = vertex.position[0] + self.world_position.x;
-            vertex.position[1] = vertex.position[1] + self.world_position.y;
-            vertex.position[2] = vertex.position[2] + self.world_position.z;
+            vertex.position[0] += self.world_position.x;
+            vertex.position[1] += self.world_position.y;
+            vertex.position[2] += self.world_position.z;
         }
         vertices
     }
@@ -242,9 +242,9 @@ impl Voxel {
         }
         // Calculate world position for vertices
         for vertex in vertices.iter_mut() {
-            vertex.position[0] = vertex.position[0] + world_position.x;
-            vertex.position[1] = vertex.position[1] + world_position.y;
-            vertex.position[2] = vertex.position[2] + world_position.z;
+            vertex.position[0] += world_position.x;
+            vertex.position[1] += world_position.y;
+            vertex.position[2] += world_position.z;
         }
         // Index offset so the right vertices are indexed
         indices = indices.iter().map(|e| index_offset + e).collect();

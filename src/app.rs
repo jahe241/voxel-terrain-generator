@@ -98,13 +98,10 @@ impl ApplicationHandler for App {
         _device_id: winit::event::DeviceId,
         event: winit::event::DeviceEvent,
     ) {
-        match event {
-            DeviceEvent::MouseMotion { delta } => {
-                if let Some(state) = &mut self.engine {
-                    state.handle_mouse_move(delta);
-                }
+        if let DeviceEvent::MouseMotion { delta } = event {
+            if let Some(state) = &mut self.engine {
+                state.handle_mouse_move(delta);
             }
-            _ => {}
         }
     }
 }

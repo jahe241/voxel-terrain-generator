@@ -203,7 +203,7 @@ impl CameraController {
             );
         }
 
-        camera.position = camera.position + (scrollward * self.scroll * dt * self.speed);
+        camera.position += (scrollward * self.scroll * dt * self.speed);
         self.scroll = 0.0;
 
         // Move up/down. Since we don't use roll, we can just
@@ -230,6 +230,12 @@ impl CameraController {
 pub struct CameraUniform {
     view_position: [f32; 4],
     view_proj: [[f32; 4]; 4],
+}
+
+impl Default for CameraUniform {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CameraUniform {

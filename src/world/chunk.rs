@@ -83,10 +83,10 @@ impl Chunk {
     }
 
     pub fn coord(idx: u32) -> (u32, u32, u32) {
-        let z = (idx / (CHUNK_SIZE * CHUNK_SIZE)) as u32; // strip z (stride S²)
+        let z = (idx / (CHUNK_SIZE * CHUNK_SIZE)); // strip z (stride S²)
         let rem = idx % (CHUNK_SIZE * CHUNK_SIZE);
-        let x = (rem / CHUNK_SIZE) as u32; // remainder is x (stride S)
-        let y = (rem % CHUNK_SIZE) as u32; // strip y (stride 1)
+        let x = (rem / CHUNK_SIZE); // remainder is x (stride S)
+        let y = (rem % CHUNK_SIZE); // strip y (stride 1)
         assert!(x < CHUNK_SIZE && y < CHUNK_SIZE && z < CHUNK_SIZE);
         (x, y, z)
     }
@@ -351,6 +351,12 @@ pub struct PaddedChunk {
     pub voxels: Box<[u64; PADDED_CHUNK_BITMAP_ARRAY_LEN]>, // 1 bit per voxel, 1=solid, 0=air
 }
 
+impl Default for PaddedChunk {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PaddedChunk {
     pub fn new() -> Self {
         Self {
@@ -458,7 +464,7 @@ impl PaddedChunk {
             }
         }
         // Adjecent Chunk Corners
-        if chunk_borders.corners << 0 & 1u8 != 0 {
+        if chunk_borders.corners & 1u8 != 0 {
             padded_chunk.set(-1, -1, -1);
         }
         if chunk_borders.corners << 1 & 1u8 != 0 {

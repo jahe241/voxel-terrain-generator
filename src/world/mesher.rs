@@ -349,9 +349,9 @@ impl ChunkMesh {
                             let ao = unpack_ao(ao_sig);
                             let mut pos = calc_pos(&spec, slice, rect.row, rect.bit);
                             // Move pos from chunk local to world position
-                            pos[0] = pos[0] + chunk.coord[0] * CHUNK_SIZE as i32;
-                            pos[1] = pos[1] + chunk.coord[1] * CHUNK_SIZE as i32;
-                            pos[2] = pos[2] + chunk.coord[2] * CHUNK_SIZE as i32;
+                            pos[0] += chunk.coord[0] * CHUNK_SIZE as i32;
+                            pos[1] += chunk.coord[1] * CHUNK_SIZE as i32;
+                            pos[2] += chunk.coord[2] * CHUNK_SIZE as i32;
                             let (vertices, indices) = Voxel::vertices_side_sized_wo_offset(
                                 spec.facing,
                                 &WorldPosition {
@@ -509,7 +509,7 @@ fn corner_ao(
     let axis = face_spec.axis as usize;
     let (axis_row, axis_bit) = face_spec.axis.get_row_bit_axis();
     let mut base = pos;
-    base[axis] += face_spec.facing_sign as i32;
+    base[axis] += face_spec.facing_sign;
 
     let mut side1 = base;
     side1[axis_row] += corner_offset.1 as i32;
@@ -539,6 +539,12 @@ pub struct MeshBuilder {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
 }
+impl Default for MeshBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MeshBuilder {
     pub fn new() -> Self {
         Self {
@@ -668,7 +674,7 @@ fn pack_ao(c: [u8; 4]) -> u8 {
 #[inline]
 fn unpack_ao(sig: u8) -> [f32; 4] {
     [
-        AO_LUT[((sig >> 0) & 3) as usize],
+        AO_LUT[(sig & 3) as usize],
         AO_LUT[((sig >> 2) & 3) as usize],
         AO_LUT[((sig >> 4) & 3) as usize],
         AO_LUT[((sig >> 6) & 3) as usize],

@@ -205,7 +205,7 @@ impl Renderer {
             render_pass.set_pipeline(&self.terrain_render_pipeline);
             render_pass.set_bind_group(0, &self.camera_res.camera_bind_group, &[]);
             render_pass.set_bind_group(1, &self.light_res.light_bind_group, &[]);
-            for (_, (vertex_buffer, index_buffer, indices_len)) in self.chunk_mesh_map.iter() {
+            for (vertex_buffer, index_buffer, indices_len) in self.chunk_mesh_map.values() {
                 render_pass.set_vertex_buffer(0, vertex_buffer.slice(..));
                 render_pass.set_index_buffer(index_buffer.slice(..), wgpu::IndexFormat::Uint32);
                 render_pass.draw_indexed(0..*indices_len, 0, 0..1);
@@ -289,7 +289,7 @@ impl Renderer {
 
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Render Pipeline"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
@@ -320,7 +320,7 @@ impl Renderer {
                 conservative: false,
             },
             depth_stencil: depth_format.map(|format| wgpu::DepthStencilState {
-                format: format,
+                format,
                 depth_write_enabled: Some(true),
                 depth_compare: Some(wgpu::CompareFunction::Less),
                 stencil: wgpu::StencilState::default(),

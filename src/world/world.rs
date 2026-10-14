@@ -301,11 +301,10 @@ impl World {
     pub fn get_to_be_meshed_chunks(&self) -> Vec<(ChunkCoord, Chunk)> {
         let mut ret: Vec<(ChunkCoord, Chunk)> = Vec::new();
         for (coord, state) in self.chunks.iter() {
-            if let ChunkState::Generated(chunk) = state {
-                if !chunk.is_empty() && self.are_adjecent_chunk_generated(coord) {
+            if let ChunkState::Generated(chunk) = state
+                && !chunk.is_empty() && self.are_adjecent_chunk_generated(coord) {
                     ret.push((*coord, chunk.clone()));
                 }
-            }
         }
         ret
     }
@@ -334,9 +333,7 @@ impl World {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
                 for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
-                    if !self.chunks.contains_key(&chunk_coord) {
-                        self.chunks.insert(chunk_coord, ChunkState::Requested);
-                    }
+                    self.chunks.entry(chunk_coord).or_insert(ChunkState::Requested);
                 }
             }
         }
@@ -361,7 +358,7 @@ impl World {
             d[0] * d[0] + d[1] * d[1]
         });
         for coord in requested.into_iter().take(GENERATION_BUDGET) {
-            let coord_clone = coord.clone();
+            let coord_clone = coord;
             let sender_clone = self.generating_channel.0.clone();
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
@@ -385,7 +382,7 @@ impl World {
             (camera.position.x, camera.position.y, camera.position.z).into(),
         );
         let mut coords_to_remove: Vec<ChunkCoord> = Vec::new();
-        for (coord, _) in self.chunks.iter() {
+        for coord in self.chunks.keys() {
             let distance_vec = [
                 (camera_chunk_coord[0] - coord[0]).abs(),
                 (camera_chunk_coord[1] - coord[1]).abs(),

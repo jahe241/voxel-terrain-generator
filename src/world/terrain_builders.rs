@@ -53,11 +53,10 @@ impl TerrainPerlinBuilder {
         }
 
         let after = Instant::now();
-        if let Some(sender) = time_sender {
-            if let Err(e) = sender.send((after - before).as_secs_f64()) {
+        if let Some(sender) = time_sender
+            && let Err(e) = sender.send((after - before).as_secs_f64()) {
                 eprint!("Could not send generation time: {}", e);
             }
-        }
 
         Chunk::new(Box::new(chunk_data), chunk_coord, false)
     }
@@ -67,8 +66,8 @@ impl TerrainPerlinBuilder {
             noise_function.get([x as f64 * PERLIN_FREQUENCY, z as f64 * PERLIN_FREQUENCY]);
         let noise_value = (noise_value + 1f64) * 0.5f64;
 
-        let height = (noise_value * CHUNK_SIZE as f64).round() as u32;
-        height
+        
+        (noise_value * CHUNK_SIZE as f64).round() as u32
     }
 
     pub fn build_chunk_fast(
@@ -86,7 +85,7 @@ impl TerrainPerlinBuilder {
                 let (domain_x, domain_y) =
                     noise_function.domain_warp_2d(x_world as f32, z_world as f32);
                 let height = TerrainPerlinBuilder::get_height_fast(
-                    &noise_function,
+                    noise_function,
                     domain_x as i32,
                     domain_y as i32,
                 );
@@ -117,11 +116,10 @@ impl TerrainPerlinBuilder {
         }
 
         let after = Instant::now();
-        if let Some(sender) = time_sender {
-            if let Err(e) = sender.send((after - before).as_secs_f64()) {
+        if let Some(sender) = time_sender
+            && let Err(e) = sender.send((after - before).as_secs_f64()) {
                 eprint!("Could not send generation time: {}", e);
             }
-        }
 
         chunk
     }
@@ -130,8 +128,8 @@ impl TerrainPerlinBuilder {
         let noise_value = noise_function.get_noise_2d(x as f32, z as f32);
         let noise_value = (noise_value + 1f32) * 0.5f32;
         let noise_value = noise_value;
-        let height = (noise_value * CHUNK_SIZE as f32 * 3.).round() as u32;
-        height
+        
+        (noise_value * CHUNK_SIZE as f32 * 3.).round() as u32
     }
 
     pub fn build_fast_noise() -> fastnoise_lite::FastNoiseLite {
