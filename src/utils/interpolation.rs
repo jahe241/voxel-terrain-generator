@@ -1,4 +1,4 @@
-const INTERPOLATION_SQUARE_SIZE: usize = 4;
+use crate::world::terrain_builders::INTERPOLATION_SQUARE_SIZE;
 
 #[allow(dead_code, unused_variables)]
 pub fn bilinear_interpolation(
