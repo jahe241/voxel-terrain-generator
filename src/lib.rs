@@ -11,6 +11,7 @@ pub mod voxel;
 pub mod world;
 pub mod light;
 pub mod ui;
+pub mod utils;
 
 
 pub fn run() -> anyhow::Result<()> {
