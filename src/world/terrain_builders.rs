@@ -14,7 +14,7 @@ use crate::{
 
 pub const STONE_HEIGHT: u32 = 10;
 
-pub const PERLIN_FREQUENCY: f64 = 0.025f64;
+pub const PERLIN_FREQUENCY: f64 = 0.0125f64;
 pub const DOMAIN_WARP_AMP: f32 = 30.0;
 
 pub const INTERPOLATION_SQUARE_SIZE: usize = 4;
@@ -207,7 +207,8 @@ impl TerrainPerlinBuilder {
             for z in 0..PERLIN_MAP_SIZE {
                 let z_chunk = z * INTERPOLATION_SQUARE_SIZE;
                 let z_world = z_chunk as i32 + chunk_coord[2] * CHUNK_SIZE as i32;
-                let (domain_x, domain_z) = noise_function.domain_warp_2d(x_world as f32, z_world as f32);
+                let (domain_x, domain_z) =
+                    noise_function.domain_warp_2d(x_world as f32, z_world as f32);
                 out[x][z] = Self::get_height_fast(noise_function, domain_x as i32, domain_z as i32);
             }
         }
