@@ -2,7 +2,6 @@ use std::{sync::Arc, time::Duration};
 
 use std::sync::mpsc;
 
-use anyhow::Ok;
 use winit::{
     event::{MouseButton, MouseScrollDelta},
     event_loop::ActiveEventLoop,
@@ -20,8 +19,6 @@ use crate::{
         world::{ChunkState, World},
     },
 };
-
-pub const THREAD_COUNT: usize = 10;
 
 type EngineChannels = (
     mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
@@ -61,13 +58,21 @@ impl Engine {
             receiver,
         );
 
+        let thread_count: usize = {
+            if let Ok(s) = std::thread::available_parallelism() {
+                s.into()
+            } else {
+                10
+            }
+        };
+
         Ok(Self {
             gpu_context,
             renderer,
             camera_res: camera,
             mouse_pressed: false,
             world: World::new(sender.clone()),
-            thread_pool: threadpool::ThreadPool::new(30),
+            thread_pool: threadpool::ThreadPool::new(thread_count),
             mesh_channel: mpsc::channel(),
             dev_ui,
             ui_sender: sender,
