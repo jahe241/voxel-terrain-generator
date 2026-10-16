@@ -34,7 +34,8 @@ pub struct Engine {
 
     dev_ui: ui::DevUI,
 
-    thread_pool: threadpool::ThreadPool,
+    gen_thread_pool: threadpool::ThreadPool,
+    mesh_thread_pool: threadpool::ThreadPool,
 
     mesh_channel: EngineChannels,
 
@@ -62,7 +63,7 @@ impl Engine {
             if let Ok(s) = std::thread::available_parallelism() {
                 s.into()
             } else {
-                10
+                8
             }
         };
 
@@ -72,7 +73,8 @@ impl Engine {
             camera_res: camera,
             mouse_pressed: false,
             world: World::new(sender.clone()),
-            thread_pool: threadpool::ThreadPool::new(thread_count),
+            gen_thread_pool: threadpool::ThreadPool::new(thread_count/2),
+            mesh_thread_pool: threadpool::ThreadPool::new(thread_count/2),
             mesh_channel: mpsc::channel(),
             dev_ui,
             ui_sender: sender,
@@ -90,7 +92,7 @@ impl Engine {
         );
 
         self.world
-            .update(&self.camera_res.camera, &self.thread_pool);
+            .update(&self.camera_res.camera, &self.gen_thread_pool);
         let chunks_to_unload = self.world.unload_chunks(&self.camera_res.camera);
         self.renderer.unload_chunks(&chunks_to_unload);
 
@@ -103,7 +105,7 @@ impl Engine {
             let chunk_borders = self.world.get_chunk_borders(&coord_clone);
 
             let time_sender = self.mesh_time_channel.0.clone();
-            self.thread_pool.execute(move || {
+            self.mesh_thread_pool.execute(move || {
                 let chunk_mesh = ChunkMesh::mesh_chunk_greedy_fast(
                     &chunk_clone,
                     &chunk_borders,

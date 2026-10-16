@@ -1,13 +1,17 @@
-use std::collections::HashMap;
+use std::cmp::{Reverse, max};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
 pub const CHUNK_VIEW_DISTANCE: i32 = 32;
 pub const CHUNK_Y_MAX: i32 = 5;
 pub const CHUNK_Y_MIN: i32 = -5;
 
-pub const GENERATION_BUDGET: usize = 32;
+pub const MAX_GEN_IN_FLIGHT: u32 = 256;
+
+use egui::emath::OrderedFloat;
 
 use crate::ui::DevUI;
+use crate::utils::vec_distance_3d;
 use crate::voxel::{Corner, Edge};
 use crate::{
     camera::Camera,
@@ -35,11 +39,61 @@ type MeshChannles = (
     mpsc::Receiver<(ChunkCoord, Chunk)>,
 );
 
+#[derive(Eq, PartialOrd, Ord, PartialEq, Debug, Clone, Copy)]
+pub struct ChunkDistance(OrderedFloat<f32>, ChunkCoord);
+
+impl ChunkDistance {
+    pub fn new(distance: f32, coord: ChunkCoord) -> Self {
+        Self(OrderedFloat(distance), coord)
+    }
+}
+
+#[derive(Debug, Default)]
+struct GenerationBookkeeper {
+    generation_pending: BinaryHeap<Reverse<ChunkDistance>>,
+    chunk_set: HashSet<ChunkCoord>,
+    gen_in_flight: u32,
+}
+
+impl GenerationBookkeeper {
+    pub fn pop(&mut self, chunk_map: &ChunkMap) -> Vec<ChunkDistance> {
+        let mut out = Vec::with_capacity(MAX_GEN_IN_FLIGHT as usize);
+        let amount_to_pop = max(MAX_GEN_IN_FLIGHT - self.gen_in_flight, 0);
+        let mut popped = 0;
+        while popped < amount_to_pop {
+            if self.generation_pending.is_empty() {
+                break;
+            }
+            if let Some(s) = self.generation_pending.pop()
+                && let Some(ChunkState::Requested) = chunk_map.get(&s.0.1)
+            {
+                out.push(s.0);
+                self.chunk_set.remove(&s.0.1);
+                popped += 1;
+            }
+        }
+        out
+    }
+
+    pub fn push(&mut self, items: Vec<ChunkDistance>) {
+        for i in items.into_iter() {
+            if self.chunk_set.contains(&i.1) {
+                continue;
+            }
+            self.generation_pending.push(Reverse(i));
+            self.chunk_set.insert(i.1);
+        }
+    }
+}
+
 pub struct World {
     pub chunks: ChunkMap,
     pub sun_position: WorldPosition,
     pub noise_fn: noise::Perlin,
     pub fast_noise_fn: Arc<fastnoise_lite::FastNoiseLite>,
+
+    generation_book_keeper: GenerationBookkeeper,
+
     generating_channel: MeshChannles,
 
     generation_count: u64,
@@ -60,6 +114,7 @@ impl World {
             sun_position: (0f32, 0f32, 0f32).into(),
             noise_fn: perlin_function,
             fast_noise_fn: Arc::new(fast_noise),
+            generation_book_keeper: GenerationBookkeeper::default(),
             generating_channel: mpsc::channel(),
             generation_count: 0,
             generation_time_avg: 0f64,
@@ -344,7 +399,10 @@ impl World {
         }
     }
 
-    pub fn update_requested_chunks(&mut self, camera: &Camera) {
+    pub fn get_requested_chunks(&mut self, camera: &Camera) -> Vec<ChunkDistance> {
+        let max_cap =
+            ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) * (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
+        let mut out = Vec::with_capacity(max_cap as usize);
         let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
         );
@@ -352,39 +410,26 @@ impl World {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
                 for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
-                    self.chunks
-                        .entry(chunk_coord)
-                        .or_insert(ChunkState::Requested);
+                    self.chunks.entry(chunk_coord).or_insert_with(|| {
+                        let camera_distance = vec_distance_3d(camera_chunk_coord, chunk_coord);
+                        out.push(ChunkDistance::new(camera_distance, chunk_coord));
+                        ChunkState::Requested
+                    });
                 }
             }
         }
+        out
     }
 
-    pub fn generate_requested_chunks(
-        &mut self,
-        thread_pool: &threadpool::ThreadPool,
-        camera: &Camera,
-    ) {
-        let camera_position = World::get_chunk_coord_from_world_coord(
-            (camera.position.x, camera.position.y, camera.position.z).into(),
-        );
-        let mut requested: Vec<ChunkCoord> = self
-            .chunks
-            .iter()
-            .filter(|e| matches!(*e.1, ChunkState::Requested))
-            .map(|e| *e.0)
-            .collect();
-        requested.sort_by_key(|e| {
-            let d = [camera_position[0] - e[0], camera_position[2] - e[2]];
-            d[0] * d[0] + d[1] * d[1]
-        });
-        for coord in requested.into_iter().take(GENERATION_BUDGET) {
-            let coord_clone = coord;
+    pub fn generate_requested_chunks(&mut self, thread_pool: &threadpool::ThreadPool) {
+        let requested = self.generation_book_keeper.pop(&self.chunks);
+        for coord in requested.into_iter() {
+            let coord_clone = coord.1;
             let sender_clone = self.generating_channel.0.clone();
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
             thread_pool.execute(move || {
-                let chunk = TerrainPerlinBuilder::build_chunk_faster(
+                let chunk = TerrainPerlinBuilder::build_chunk_fast(
                     &fast_noise_clone,
                     coord_clone,
                     Some(time_sender),
@@ -393,11 +438,13 @@ impl World {
                     eprint!("Could not send generation data: {}", e);
                 }
             });
-            self.chunks.insert(coord, ChunkState::Generating);
+            self.generation_book_keeper.gen_in_flight += 1;
+            self.chunks.insert(coord.1, ChunkState::Generating);
         }
 
         for (coord, chunk) in self.generating_channel.1.try_iter() {
             self.chunks.insert(coord, ChunkState::Generated(chunk));
+            self.generation_book_keeper.gen_in_flight -= 1;
         }
     }
 
@@ -425,8 +472,9 @@ impl World {
     }
 
     pub fn update(&mut self, camera: &Camera, thread_pool: &threadpool::ThreadPool) {
-        self.update_requested_chunks(camera);
-        self.generate_requested_chunks(thread_pool, camera);
+        let requested = self.get_requested_chunks(camera);
+        self.generation_book_keeper.push(requested);
+        self.generate_requested_chunks(thread_pool);
 
         let mut generation_time_batch: f64 = 0f64;
         let mut generation_time_batch_count: u64 = 0;
