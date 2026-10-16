@@ -20,6 +20,7 @@ pub struct Renderer {
     camera_res: camera::CameraGPUResource,
     light_res: light::LightGPUResource,
     depth_texture: texture::Texture,
+    msaa_color_texture: texture::Texture,
     terrain_pipeline_layout: wgpu::PipelineLayout,
     terrain_render_pipeline: wgpu::RenderPipeline,
     line_mode: bool,
@@ -36,6 +37,12 @@ impl Renderer {
             &gpu_context.device,
             &gpu_context.config,
             "Depth Texture",
+        );
+
+        let msaa_color_texture = texture::Texture::create_msaa_color_texture(
+            &gpu_context.device,
+            &gpu_context.config,
+            "MSAA Color Texture",
         );
 
         let camera_res = camera::CameraGPUResource::new(&gpu_context.device);
@@ -73,6 +80,7 @@ impl Renderer {
             camera_res,
             light_res,
             depth_texture,
+            msaa_color_texture,
             terrain_pipeline_layout,
             terrain_render_pipeline,
             line_mode: false,
@@ -172,8 +180,8 @@ impl Renderer {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("Render Pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
+                    view: &self.msaa_color_texture.view,
+                    resolve_target: Some(&view),
                     depth_slice: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -188,7 +196,9 @@ impl Renderer {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &self.depth_texture.view,
                     depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
+                        // Reversed-Z: the far plane is depth 0.0, the near
+                        // plane is 1.0.
+                        load: wgpu::LoadOp::Clear(0.0),
                         store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
@@ -322,12 +332,15 @@ impl Renderer {
             depth_stencil: depth_format.map(|format| wgpu::DepthStencilState {
                 format,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                // Reversed-Z: a closer fragment has a *larger* depth value.
+                // GreaterEqual passes a fragment exactly at the far plane
+                // against the cleared 0.0.
+                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: 1,
+                count: texture::Texture::MSAA_SAMPLE_COUNT,
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
@@ -341,6 +354,11 @@ impl Renderer {
             &gpu_context.device,
             &gpu_context.config,
             "Depth Texture",
+        );
+        self.msaa_color_texture = texture::Texture::create_msaa_color_texture(
+            &gpu_context.device,
+            &gpu_context.config,
+            "MSAA Color Texture",
         );
     }
 }

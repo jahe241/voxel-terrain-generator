@@ -1,7 +1,6 @@
 pub const VERTEX_SIZE: usize = std::mem::size_of::<Vertex>();
 
-//pub const AO_LUT: [f32; 4] = [0.35, 0.6, 0.8, 1.0];
-pub const AO_LUT: [f32; 4] = [1.0, 0.7, 0.4, 0.1];
+pub const AO_LUT: [f32; 4] = [1.0, 0.7, 0.5, 0.3];
 pub const AO_LUT_LEN: usize = AO_LUT.len();
 
 pub const VERTICES_PER_FACE: u8 = 4;

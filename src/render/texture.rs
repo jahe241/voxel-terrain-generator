@@ -11,6 +11,10 @@ pub struct Texture {
 impl Texture {
     pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+    /// Sample count used for multisampled (MSAA) rendering. Must match the
+    /// terrain render pipeline's `MultisampleState::count`.
+    pub const MSAA_SAMPLE_COUNT: u32 = 4;
+
     pub fn create_depth_texture(
         device: &wgpu::Device,
         config: &wgpu::SurfaceConfiguration,
@@ -25,7 +29,7 @@ impl Texture {
             label: Some(label),
             size,
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count: Self::MSAA_SAMPLE_COUNT,
             dimension: wgpu::TextureDimension::D2,
             format: Self::DEPTH_FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -46,6 +50,38 @@ impl Texture {
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
+        Self {
+            texture,
+            view,
+            sampler,
+        }
+    }
+
+    /// Creates the multisampled color target that the scene is rendered into.
+    /// It is resolved into the (single-sampled) swap chain texture at the end
+    /// of the render pass.
+    pub fn create_msaa_color_texture(
+        device: &wgpu::Device,
+        config: &wgpu::SurfaceConfiguration,
+        label: &str,
+    ) -> Self {
+        let size = wgpu::Extent3d {
+            width: config.width.max(1),
+            height: config.height.max(1),
+            depth_or_array_layers: 1,
+        };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size,
+            mip_level_count: 1,
+            sample_count: Self::MSAA_SAMPLE_COUNT,
+            dimension: wgpu::TextureDimension::D2,
+            format: config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
         Self {
             texture,
             view,

@@ -1,6 +1,6 @@
 use std::{f32::consts::FRAC_PI_2, sync::mpsc, time::Duration};
 
-use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, perspective};
+use cgmath::{InnerSpace, Matrix4, Point3, Rad, Vector3, Vector4};
 use wgpu::util::DeviceExt;
 use winit::{dpi::PhysicalPosition, event::*, keyboard::KeyCode};
 
@@ -69,7 +69,25 @@ impl Projection {
     }
 
     pub fn calc_matrix(&self) -> Matrix4<f32> {
-        OPENGL_TO_WGPU_MATRIX * perspective(self.fovy, self.aspect, self.znear, self.zfar)
+        // Reversed-Z projection, emitting depth directly in wgpu's [0, 1] range:
+        // depth is 1.0 at the near plane, 0.0 at the far plane and drops off
+        // like 1/z. On a float32 depth buffer this gives a constant *relative*
+        // precision error of roughly `z * 2^-23` over the whole view range,
+        // instead of the quadratic `z^2 / znear` blow-up of a standard
+        // (non-reversed) projection.
+        //
+        // x/y rows use the same scale as cgmath's `perspective`, and the w row
+        // is also identical (`w = -z_eye`), so FOV, aspect, winding and
+        // clipping behave exactly as before. Only the depth mapping differs.
+        let cot = 1.0 / (self.fovy / 2.0).0.tan();
+        let c = self.znear / (self.zfar - self.znear);
+
+        Matrix4::from_cols(
+            Vector4::new(cot / self.aspect, 0.0, 0.0, 0.0),
+            Vector4::new(0.0, cot, 0.0, 0.0),
+            Vector4::new(0.0, 0.0, c, -1.0),
+            Vector4::new(0.0, 0.0, c * self.zfar, 0.0),
+        )
     }
 }
 
@@ -262,7 +280,7 @@ pub struct CameraEngineResource {
 impl CameraEngineResource {
     pub fn new(width: u32, height: u32) -> Self {
         let camera = Camera::new((0.0, 0.0, 0.0), cgmath::Deg(0f32), cgmath::Deg(0f32));
-        let projection = Projection::new(width, height, cgmath::Deg(45.0), 0.1, 5000.0);
+        let projection = Projection::new(width, height, cgmath::Deg(45.0), 0.5, 5000.0);
         let camera_controller = CameraController::new(100.0, 0.4);
 
         Self {
