@@ -73,8 +73,8 @@ impl Engine {
             camera_res: camera,
             mouse_pressed: false,
             world: World::new(sender.clone()),
-            gen_thread_pool: threadpool::ThreadPool::new(thread_count/2),
-            mesh_thread_pool: threadpool::ThreadPool::new(thread_count/2),
+            gen_thread_pool: threadpool::ThreadPool::new(thread_count / 2),
+            mesh_thread_pool: threadpool::ThreadPool::new(thread_count / 2),
             mesh_channel: mpsc::channel(),
             dev_ui,
             ui_sender: sender,
@@ -120,10 +120,13 @@ impl Engine {
         // Collect result of the meshing threads
         let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
         for (coord, chunk, chunk_mesh) in self.mesh_channel.1.try_iter() {
-            self.world
-                .chunks
-                .insert(coord, ChunkState::Meshed(chunk, chunk_mesh.clone()));
-            chunk_meshs.push((coord, chunk_mesh));
+            // Only consume the result, when the chunk mesh is still needed
+            if let Some(ChunkState::Meshing(_)) = self.world.chunks.get(&coord) {
+                self.world
+                    .chunks
+                    .insert(coord, ChunkState::Meshed(chunk, chunk_mesh.clone()));
+                chunk_meshs.push((coord, chunk_mesh));
+            }
         }
         // Upload meshed chunks to renderer
         self.renderer

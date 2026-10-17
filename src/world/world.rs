@@ -11,7 +11,7 @@ pub const MAX_GEN_IN_FLIGHT: u32 = 256;
 use egui::emath::OrderedFloat;
 
 use crate::ui::DevUI;
-use crate::utils::vec_distance_3d;
+use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
 use crate::voxel::{Corner, Edge};
 use crate::{
     camera::Camera,
@@ -423,7 +423,8 @@ impl World {
                 for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
                     let chunk_coord = [camera_chunk_coord[0] + x, y, camera_chunk_coord[2] + z];
                     self.chunks.entry(chunk_coord).or_insert_with(|| {
-                        let camera_distance = vec_distance_3d(camera_chunk_coord, chunk_coord);
+                        let camera_distance =
+                            vec_distance_3d_euclidean(camera_chunk_coord, chunk_coord);
                         out.push(ChunkDistance::new(camera_distance, chunk_coord));
                         ChunkState::Requested
                     });
