@@ -485,7 +485,7 @@ impl PaddedChunk {
         if chunk_borders.corners << 6 & 1u8 != 0 {
             padded_chunk.set(CHUNK_SIZE as i32, CHUNK_SIZE as i32, -1);
         }
-        if chunk_borders.corners << 6 & 1u8 != 0 {
+        if chunk_borders.corners << 7 & 1u8 != 0 {
             padded_chunk.set(CHUNK_SIZE as i32, CHUNK_SIZE as i32, CHUNK_SIZE as i32);
         }
 

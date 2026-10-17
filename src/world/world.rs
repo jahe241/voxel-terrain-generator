@@ -48,6 +48,9 @@ impl ChunkDistance {
     }
 }
 
+/**
+ * Helper structs that keeps track which chunks need to be generated.
+ */
 #[derive(Debug, Default)]
 struct GenerationBookkeeper {
     generation_pending: BinaryHeap<Reverse<ChunkDistance>>,
@@ -56,6 +59,9 @@ struct GenerationBookkeeper {
 }
 
 impl GenerationBookkeeper {
+    /**
+     * Pop as much elements, as the MAX_GEN_IN_FLIGHT budget allows.
+     */
     pub fn pop(&mut self, chunk_map: &ChunkMap) -> Vec<ChunkDistance> {
         let mut out = Vec::with_capacity(MAX_GEN_IN_FLIGHT as usize);
         let amount_to_pop = max(MAX_GEN_IN_FLIGHT - self.gen_in_flight, 0);
@@ -64,12 +70,18 @@ impl GenerationBookkeeper {
             if self.generation_pending.is_empty() {
                 break;
             }
-            if let Some(s) = self.generation_pending.pop()
-                && let Some(ChunkState::Requested) = chunk_map.get(&s.0.1)
-            {
-                out.push(s.0);
-                self.chunk_set.remove(&s.0.1);
-                popped += 1;
+            if let Some(s) = self.generation_pending.pop() {
+                match chunk_map.get(&s.0.1) {
+                    Some(ChunkState::Requested) => {
+                        out.push(s.0);
+                        self.chunk_set.remove(&s.0.1);
+                        popped += 1;
+                    }
+                    // When here the chunk is no longer needed -> remove it from the Set
+                    _ => {
+                        self.chunk_set.remove(&s.0.1);
+                    }
+                }
             }
         }
         out
@@ -401,7 +413,7 @@ impl World {
 
     pub fn get_requested_chunks(&mut self, camera: &Camera) -> Vec<ChunkDistance> {
         let max_cap =
-            ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) * (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
+            ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) + (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
         let mut out = Vec::with_capacity(max_cap as usize);
         let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
@@ -429,7 +441,7 @@ impl World {
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
             thread_pool.execute(move || {
-                let chunk = TerrainPerlinBuilder::build_chunk_fast(
+                let chunk = TerrainPerlinBuilder::build_chunk_faster(
                     &fast_noise_clone,
                     coord_clone,
                     Some(time_sender),
