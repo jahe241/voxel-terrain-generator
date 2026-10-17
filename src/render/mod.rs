@@ -1,4 +1,4 @@
-pub mod pipeline;
 pub mod context;
-pub mod texture;
+pub mod pipeline;
 pub mod renderer;
+pub mod texture;

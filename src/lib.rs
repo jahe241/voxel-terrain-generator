@@ -5,14 +5,13 @@ use crate::app::App;
 pub mod app;
 pub mod camera;
 pub mod engine;
+pub mod light;
 pub mod playground;
 pub mod render;
-pub mod voxel;
-pub mod world;
-pub mod light;
 pub mod ui;
 pub mod utils;
-
+pub mod voxel;
+pub mod world;
 
 pub fn run() -> anyhow::Result<()> {
     env_logger::init();

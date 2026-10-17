@@ -1,5 +1,6 @@
 use std::{
-    collections::BTreeMap, sync::{Arc, mpsc},
+    collections::BTreeMap,
+    sync::{Arc, mpsc},
 };
 
 use crate::render::context::GPUContext;

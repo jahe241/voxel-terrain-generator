@@ -8,7 +8,7 @@ pub struct GPUContext {
     pub surface: wgpu::Surface<'static>,
     pub is_surface_configured: bool,
     pub config: wgpu::SurfaceConfiguration,
-    pub window: Arc<Window>
+    pub window: Arc<Window>,
 }
 
 impl GPUContext {
@@ -79,8 +79,7 @@ impl GPUContext {
         if width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
-            self.surface
-                .configure(&self.device, &self.config);
+            self.surface.configure(&self.device, &self.config);
             self.is_surface_configured = true;
         }
     }

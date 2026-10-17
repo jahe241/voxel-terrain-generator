@@ -18,13 +18,31 @@ fn generation_benchmarks(c: &mut Criterion) {
         ("sky", [0, 1, 0]),
     ] {
         group.bench_function(BenchmarkId::new("perlin", name), |b| {
-            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk(noise.clone(), coord, None)))
+            b.iter(|| {
+                black_box(TerrainPerlinBuilder::build_chunk(
+                    noise.clone(),
+                    coord,
+                    None,
+                ))
+            })
         });
         group.bench_function(BenchmarkId::new("fast_perlin", name), |b| {
-            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk_fast(&fast_noise, coord, None)))
+            b.iter(|| {
+                black_box(TerrainPerlinBuilder::build_chunk_fast(
+                    &fast_noise,
+                    coord,
+                    None,
+                ))
+            })
         });
         group.bench_function(BenchmarkId::new("fast_perlin_interpolated", name), |b| {
-            b.iter(|| black_box(TerrainPerlinBuilder::build_chunk_faster(&fast_noise, coord, None)))
+            b.iter(|| {
+                black_box(TerrainPerlinBuilder::build_chunk_faster(
+                    &fast_noise,
+                    coord,
+                    None,
+                ))
+            })
         });
     }
     group.bench_function("flat", |b| b.iter(|| black_box(Chunk::new_flat())));
