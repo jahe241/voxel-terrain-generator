@@ -11,7 +11,7 @@ pub const MAX_GEN_IN_FLIGHT: u32 = 256;
 use egui::emath::OrderedFloat;
 
 use crate::ui::DevUI;
-use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
+use crate::utils::vec_distance_3d_euclidean;
 use crate::voxel::{Corner, Edge};
 use crate::{
     camera::Camera,
@@ -112,6 +112,8 @@ pub struct World {
     generation_time_avg: f64,
     generation_time_channel: (mpsc::Sender<f64>, mpsc::Receiver<f64>),
 
+    last_camera_chunk: Option<ChunkCoord>,
+
     ui_sender: mpsc::Sender<UICommand>,
 }
 
@@ -131,6 +133,7 @@ impl World {
             generation_count: 0,
             generation_time_avg: 0f64,
             generation_time_channel: mpsc::channel(),
+            last_camera_chunk: None,
             ui_sender,
         }
     }
@@ -412,12 +415,20 @@ impl World {
     }
 
     pub fn get_requested_chunks(&mut self, camera: &Camera) -> Vec<ChunkDistance> {
-        let max_cap =
-            ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) + (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
-        let mut out = Vec::with_capacity(max_cap as usize);
         let camera_chunk_coord = World::get_chunk_coord_from_world_coord(
             (camera.position.x, camera.position.y, camera.position.z).into(),
         );
+        if let Some(s) = self.last_camera_chunk
+            && camera_chunk_coord[0] == s[0]
+            && camera_chunk_coord[2] == s[2]
+        {
+            return Vec::new();
+        } else {
+            self.last_camera_chunk = Some(camera_chunk_coord);
+        }
+        let max_cap =
+            ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) + (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
+        let mut out = Vec::with_capacity(max_cap as usize);
         for x in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
             for z in -CHUNK_VIEW_DISTANCE..CHUNK_VIEW_DISTANCE + 1 {
                 for y in CHUNK_Y_MIN..=CHUNK_Y_MAX {
