@@ -11,7 +11,7 @@ pub const MAX_GEN_IN_FLIGHT: u32 = 256;
 use egui::emath::OrderedFloat;
 
 use crate::ui::DevUI;
-use crate::utils::vec_distance_3d_euclidean;
+use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
 use crate::voxel::{Corner, Edge};
 use crate::{
     camera::Camera,
@@ -51,11 +51,23 @@ impl ChunkDistance {
 /**
  * Helper structs that keeps track which chunks need to be generated.
  */
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct GenerationBookkeeper {
     generation_pending: BinaryHeap<Reverse<ChunkDistance>>,
     chunk_set: HashSet<ChunkCoord>,
     gen_in_flight: u32,
+    batch_counter: u32,
+}
+
+impl Default for GenerationBookkeeper {
+    fn default() -> Self {
+        Self {
+            generation_pending: Default::default(),
+            chunk_set: Default::default(),
+            gen_in_flight: Default::default(),
+            batch_counter: 1,
+        }
+    }
 }
 
 impl GenerationBookkeeper {
@@ -68,6 +80,7 @@ impl GenerationBookkeeper {
         let mut popped = 0;
         while popped < amount_to_pop {
             if self.generation_pending.is_empty() {
+                self.batch_counter = 1;
                 break;
             }
             if let Some(s) = self.generation_pending.pop() {
@@ -88,12 +101,30 @@ impl GenerationBookkeeper {
     }
 
     pub fn push(&mut self, items: Vec<ChunkDistance>) {
-        for i in items.into_iter() {
+        if !items.is_empty() {
+            self.batch_counter += 1;
+        }
+        for mut i in items.into_iter() {
             if self.chunk_set.contains(&i.1) {
                 continue;
             }
+            i.0.0 = i.0.0.powf(self.batch_counter as f32);
             self.generation_pending.push(Reverse(i));
             self.chunk_set.insert(i.1);
+        }
+    }
+
+    pub fn rebuild(&mut self, camera: &Camera) {
+        let temp = std::mem::take(&mut self.generation_pending).into_vec();
+        let camera_position = World::get_chunk_coord_from_world_coord(cgmath::Vector3 {
+            x: camera.position.x,
+            y: camera.position.y,
+            z: camera.position.z,
+        });
+        for i in temp.into_iter() {
+            let distance = vec_distance_2d_non_euclidean(camera_position, i.0.1);
+            self.generation_pending
+                .push(Reverse(ChunkDistance(OrderedFloat(distance as f32), i.0.1)));
         }
     }
 }
@@ -425,6 +456,7 @@ impl World {
             return Vec::new();
         } else {
             self.last_camera_chunk = Some(camera_chunk_coord);
+            self.generation_book_keeper.rebuild(camera);
         }
         let max_cap =
             ((CHUNK_VIEW_DISTANCE + 1) * 2).pow(2) + (2 * (CHUNK_Y_MAX - CHUNK_Y_MIN + 1));
