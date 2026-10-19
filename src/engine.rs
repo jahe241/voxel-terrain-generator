@@ -1,3 +1,4 @@
+use std::time::Instant;
 use std::{sync::Arc, time::Duration};
 
 use std::sync::mpsc;
@@ -102,7 +103,17 @@ impl Engine {
             let coord_clone = *coord;
             let chunk_clone = chunk.clone();
 
+            let before = Instant::now();
             let chunk_borders = self.world.get_chunk_borders(&coord_clone);
+            let after = Instant::now();
+            let diff = after - before;
+            DevUI::send_command(
+                &self.ui_sender,
+                UICommand::Message(
+                    "Chunk borders time".to_string(),
+                    format!("{:.2}us", diff.as_secs_f64() * 1000.0 * 1000.0),
+                ),
+            );
 
             let time_sender = self.mesh_time_channel.0.clone();
             self.mesh_thread_pool.execute(move || {

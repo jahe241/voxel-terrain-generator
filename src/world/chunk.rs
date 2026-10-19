@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use crate::voxel::{Corner, Edge, Facing, VoxelType};
 
@@ -13,6 +13,7 @@ pub const PADDED_CHUNK_SIZE: u64 = CHUNK_SIZE as u64 + CHUNK_PADDING as u64;
 
 pub type ChunkCoord = [i32; 3];
 
+#[derive(Debug, Clone, Default)]
 pub struct ChunkBorders {
     pub up: [u32; CHUNK_SIZE as usize], // y=chunk_y+1, rows = x, bits = z
     pub down: [u32; CHUNK_SIZE as usize], // y=chunk_y-1, rows = x, bits = z
@@ -44,11 +45,52 @@ pub struct ChunkBorders {
     pub corners: u8,
 }
 
+impl ChunkBorders {
+    pub fn from_chunk(chunk: &Chunk) -> Self {
+        let mut corners = 0u8;
+        let mut count = 0u8;
+        for x in [0, CHUNK_SIZE - 1] {
+            for y in [0, CHUNK_SIZE - 1] {
+                for z in [0, CHUNK_SIZE - 1] {
+                    if chunk.get(x, y, z).is_solid() {
+                        corners |= 1 << count;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        Self {
+            up: chunk.get_chunk_slice(Facing::Up),
+            down: chunk.get_chunk_slice(Facing::Down),
+            left: chunk.get_chunk_slice(Facing::Left),
+            right: chunk.get_chunk_slice(Facing::Right),
+            front: chunk.get_chunk_slice(Facing::Front),
+            back: chunk.get_chunk_slice(Facing::Back),
+            left_back: chunk.get_edge(Edge::LeftBack),
+            left_front: chunk.get_edge(Edge::LeftFront),
+            right_back: chunk.get_edge(Edge::RightBack),
+            right_front: chunk.get_edge(Edge::RightFront),
+            left_down: chunk.get_edge(Edge::LeftDown),
+            left_up: chunk.get_edge(Edge::LeftUp),
+            right_down: chunk.get_edge(Edge::RightDown),
+            right_up: chunk.get_edge(Edge::RightUp),
+            down_back: chunk.get_edge(Edge::DownBack),
+            down_front: chunk.get_edge(Edge::DownFront),
+            up_back: chunk.get_edge(Edge::UpBack),
+            up_front: chunk.get_edge(Edge::UpFront),
+            corners,
+        }
+    }
+}
+
+pub type ChunkRef = Arc<Chunk>;
+
 #[derive(Clone, Debug)]
 pub struct Chunk {
     pub voxel: Box<[VoxelType; CHUNK_VOXEL_COUNT as usize]>,
     pub coord: ChunkCoord,
     pub is_empty: bool,
+    pub border_occupancy_masks: ChunkBorders,
 }
 
 impl Chunk {
@@ -61,6 +103,7 @@ impl Chunk {
             voxel,
             coord,
             is_empty,
+            border_occupancy_masks: ChunkBorders::default(),
         }
     }
 
@@ -126,11 +169,23 @@ impl Chunk {
                 }
             }
         }
-        Self {
+        let chunk = Self {
             voxel,
             coord: [0, 0, 0],
             is_empty: false,
+            border_occupancy_masks: ChunkBorders::default(),
+        };
+        let border_occupancy_masks = ChunkBorders::from_chunk(&chunk);
+        Self {
+            voxel: chunk.voxel,
+            coord: chunk.coord,
+            is_empty: chunk.is_empty,
+            border_occupancy_masks,
         }
+    }
+
+    pub fn rebuild_borders(&mut self) {
+        self.border_occupancy_masks = ChunkBorders::from_chunk(self);
     }
 
     pub fn get_chunk_slice(&self, side: Facing) -> [u32; CHUNK_SIZE as usize] {

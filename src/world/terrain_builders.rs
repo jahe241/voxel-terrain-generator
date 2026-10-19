@@ -128,6 +128,7 @@ impl TerrainPerlinBuilder {
             eprint!("Could not send generation time: {}", e);
         }
 
+        chunk.rebuild_borders();
         chunk
     }
 
@@ -176,6 +177,7 @@ impl TerrainPerlinBuilder {
         {
             eprint!("Could not send generation time: {}", e);
         }
+        chunk.rebuild_borders();
         chunk
     }
 

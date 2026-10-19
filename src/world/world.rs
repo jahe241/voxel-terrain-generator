@@ -169,14 +169,14 @@ impl World {
         }
     }
 
-    pub fn get_chunk_data(&self, chunk_coord: &ChunkCoord) -> Option<Chunk> {
+    pub fn get_chunk_data(&self, chunk_coord: &ChunkCoord) -> Option<&Chunk> {
         let chunk_state = self.chunks.get(chunk_coord);
         match chunk_state {
             Some(
                 ChunkState::Generated(chunk)
                 | ChunkState::Meshing(chunk)
                 | ChunkState::Meshed(chunk, _),
-            ) => Some(chunk.clone()),
+            ) => Some(chunk),
             _ => None,
         }
     }
@@ -185,108 +185,126 @@ impl World {
         let up = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2]])
                 .expect("Chunk above (+y) was not present")
-                .get_chunk_slice(Facing::Down)
+                .border_occupancy_masks
+                .down
         };
         let down = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2]])
                 .expect("Chunk below (-y) was not present")
-                .get_chunk_slice(Facing::Up)
+                .border_occupancy_masks
+                .up
         };
 
         let left = {
             self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2]])
                 .expect("Chunk left (-x) was not present")
-                .get_chunk_slice(Facing::Right)
+                .border_occupancy_masks
+                .right
         };
 
         let right = {
             self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2]])
                 .expect("Chunk right (+x) was not present")
-                .get_chunk_slice(Facing::Left)
+                .border_occupancy_masks
+                .left
         };
 
         let front = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] + 1])
                 .expect("Chunk in front (+z) was not present")
-                .get_chunk_slice(Facing::Back)
+                .border_occupancy_masks
+                .back
         };
 
         let back = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk behind (-z) was not present")
-                .get_chunk_slice(Facing::Front)
+                .border_occupancy_masks
+                .front
         };
 
         let left_back = {
             self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk left back (-x,-z)")
-                .get_edge(Edge::RightFront)
+                .border_occupancy_masks
+                .right_front
         };
 
         let left_front = {
             self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1], chunk_coord[2] + 1])
                 .expect("Chunk left front (-x,+z)")
-                .get_edge(Edge::RightBack)
+                .border_occupancy_masks
+                .right_back
         };
 
         let right_back = {
             self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2] - 1])
                 .expect("Chunk right back (+x,-z)")
-                .get_edge(Edge::LeftFront)
+                .border_occupancy_masks
+                .left_front
         };
 
         let right_front = {
             self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1], chunk_coord[2] + 1])
                 .expect("Chunk right front (+x,+z)")
-                .get_edge(Edge::LeftBack)
+                .border_occupancy_masks
+                .left_back
         };
 
         let left_down = {
             self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] - 1, chunk_coord[2]])
                 .expect("Chunk left down (-x,-y)")
-                .get_edge(Edge::RightUp)
+                .border_occupancy_masks
+                .right_up
         };
 
         let left_up = {
             self.get_chunk_data(&[chunk_coord[0] - 1, chunk_coord[1] + 1, chunk_coord[2]])
                 .expect("Chunk left up (-x,+y)")
-                .get_edge(Edge::RightDown)
+                .border_occupancy_masks
+                .right_down
         };
 
         let right_down = {
             self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] - 1, chunk_coord[2]])
                 .expect("Chunk right down (+x,-y)")
-                .get_edge(Edge::LeftUp)
+                .border_occupancy_masks
+                .left_up
         };
 
         let right_up = {
             self.get_chunk_data(&[chunk_coord[0] + 1, chunk_coord[1] + 1, chunk_coord[2]])
                 .expect("Chunk right up (+x,+y)")
-                .get_edge(Edge::LeftDown)
+                .border_occupancy_masks
+                .left_down
         };
 
         let down_back = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2] - 1])
                 .expect("Chunk down back (-y,-z)")
-                .get_edge(Edge::UpFront)
+                .border_occupancy_masks
+                .up_front
         };
 
         let down_front = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] - 1, chunk_coord[2] + 1])
                 .expect("Chunk down front (-y,+z)")
-                .get_edge(Edge::UpBack)
+                .border_occupancy_masks
+                .up_back
         };
 
         let up_back = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2] - 1])
                 .expect("Chunk up back (+y,-z)")
-                .get_edge(Edge::DownFront)
+                .border_occupancy_masks
+                .down_front
         };
 
         let up_front = {
             self.get_chunk_data(&[chunk_coord[0], chunk_coord[1] + 1, chunk_coord[2] + 1])
                 .expect("Chunk up front (+y,+z)")
-                .get_edge(Edge::DownBack)
+                .border_occupancy_masks
+                .down_back
         };
 
         let mut corners: u8 = 0;
