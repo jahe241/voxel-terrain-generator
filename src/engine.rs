@@ -9,7 +9,7 @@ use winit::{
 };
 
 use crate::ui::{self, DevUI, UICommand};
-use crate::world::chunk::Chunk;
+use crate::world::chunk::ChunkRef;
 use crate::{
     camera::{self, CameraEngineResource},
     render::{context, renderer},
@@ -21,8 +21,8 @@ use crate::{
 };
 
 type EngineChannels = (
-    mpsc::Sender<(ChunkCoord, Chunk, ChunkMesh)>,
-    mpsc::Receiver<(ChunkCoord, Chunk, ChunkMesh)>,
+    mpsc::Sender<(ChunkCoord, ChunkRef, ChunkMesh)>,
+    mpsc::Receiver<(ChunkCoord, ChunkRef, ChunkMesh)>,
 );
 
 pub struct Engine {

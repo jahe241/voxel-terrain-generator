@@ -12,11 +12,12 @@ use egui::emath::OrderedFloat;
 
 use crate::ui::DevUI;
 use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
-use crate::voxel::{Corner, Edge};
+use crate::voxel::Corner;
+use crate::world::chunk::ChunkRef;
 use crate::{
     camera::Camera,
     ui::UICommand,
-    voxel::{Facing, WorldPosition},
+    voxel::WorldPosition,
     world::{
         chunk::{CHUNK_SIZE, Chunk, ChunkBorders, ChunkCoord},
         mesher::ChunkMesh,
@@ -28,9 +29,9 @@ use crate::{
 pub enum ChunkState {
     Requested,
     Generating,
-    Generated(Chunk),
-    Meshing(Chunk),
-    Meshed(Chunk, ChunkMesh),
+    Generated(ChunkRef),
+    Meshing(ChunkRef),
+    Meshed(ChunkRef, ChunkMesh),
 }
 
 pub type ChunkMap = HashMap<ChunkCoord, ChunkState>;
@@ -51,23 +52,11 @@ impl ChunkDistance {
 /**
  * Helper structs that keeps track which chunks need to be generated.
  */
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct GenerationBookkeeper {
     generation_pending: BinaryHeap<Reverse<ChunkDistance>>,
     chunk_set: HashSet<ChunkCoord>,
     gen_in_flight: u32,
-    batch_counter: u32,
-}
-
-impl Default for GenerationBookkeeper {
-    fn default() -> Self {
-        Self {
-            generation_pending: Default::default(),
-            chunk_set: Default::default(),
-            gen_in_flight: Default::default(),
-            batch_counter: 1,
-        }
-    }
 }
 
 impl GenerationBookkeeper {
@@ -80,7 +69,6 @@ impl GenerationBookkeeper {
         let mut popped = 0;
         while popped < amount_to_pop {
             if self.generation_pending.is_empty() {
-                self.batch_counter = 1;
                 break;
             }
             if let Some(s) = self.generation_pending.pop() {
@@ -101,14 +89,10 @@ impl GenerationBookkeeper {
     }
 
     pub fn push(&mut self, items: Vec<ChunkDistance>) {
-        if !items.is_empty() {
-            self.batch_counter += 1;
-        }
-        for mut i in items.into_iter() {
+        for i in items.into_iter() {
             if self.chunk_set.contains(&i.1) {
                 continue;
             }
-            i.0.0 = i.0.0.powf(self.batch_counter as f32);
             self.generation_pending.push(Reverse(i));
             self.chunk_set.insert(i.1);
         }
@@ -434,8 +418,8 @@ impl World {
         true
     }
 
-    pub fn get_to_be_meshed_chunks(&self) -> Vec<(ChunkCoord, Chunk)> {
-        let mut ret: Vec<(ChunkCoord, Chunk)> = Vec::new();
+    pub fn get_to_be_meshed_chunks(&self) -> Vec<(ChunkCoord, ChunkRef)> {
+        let mut ret: Vec<(ChunkCoord, ChunkRef)> = Vec::new();
         for (coord, state) in self.chunks.iter() {
             if let ChunkState::Generated(chunk) = state
                 && !chunk.is_empty()
@@ -517,7 +501,8 @@ impl World {
         }
 
         for (coord, chunk) in self.generating_channel.1.try_iter() {
-            self.chunks.insert(coord, ChunkState::Generated(chunk));
+            self.chunks
+                .insert(coord, ChunkState::Generated(Arc::new(chunk)));
             self.generation_book_keeper.gen_in_flight -= 1;
         }
     }
