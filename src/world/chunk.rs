@@ -54,8 +54,8 @@ impl ChunkBorders {
                 for z in [0, CHUNK_SIZE - 1] {
                     if chunk.get(x, y, z).is_solid() {
                         corners |= 1 << count;
-                        count += 1;
                     }
+                    count += 1;
                 }
             }
         }

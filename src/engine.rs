@@ -1,4 +1,3 @@
-use std::time::Instant;
 use std::{sync::Arc, time::Duration};
 
 use std::sync::mpsc;
@@ -98,35 +97,22 @@ impl Engine {
         self.renderer.unload_chunks(&chunks_to_unload);
 
         // Start meshing threads
-        for (coord, chunk) in self.world.get_to_be_meshed_chunks().iter() {
+        for (coord, chunk) in self.world.get_to_be_meshed_chunks().into_iter() {
             let sender_clone = self.mesh_channel.0.clone();
-            let coord_clone = *coord;
-            let chunk_clone = chunk.clone();
+            let coord_clone = coord;
 
-            let before = Instant::now();
             let chunk_borders = self.world.get_chunk_borders(&coord_clone);
-            let after = Instant::now();
-            let diff = after - before;
-            DevUI::send_command(
-                &self.ui_sender,
-                UICommand::Message(
-                    "Chunk borders time".to_string(),
-                    format!("{:.2}us", diff.as_secs_f64() * 1000.0 * 1000.0),
-                ),
-            );
 
             let time_sender = self.mesh_time_channel.0.clone();
             self.mesh_thread_pool.execute(move || {
-                let chunk_mesh = ChunkMesh::mesh_chunk_greedy_fast(
-                    &chunk_clone,
-                    &chunk_borders,
-                    Some(time_sender),
-                );
-                if let Err(e) = sender_clone.send((coord_clone, chunk_clone, chunk_mesh)) {
+                let chunk = chunk;
+                let chunk_mesh =
+                    ChunkMesh::mesh_chunk_greedy_fast(&chunk, &chunk_borders, Some(time_sender));
+                if let Err(e) = sender_clone.send((coord_clone, chunk, chunk_mesh)) {
                     println!("Error in meshing thread: {}", e);
                 }
             });
-            self.world.set_chunks_to_meshing(&[*coord]);
+            self.world.set_chunks_to_meshing(&[coord]);
         }
         // Collect result of the meshing threads
         let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
