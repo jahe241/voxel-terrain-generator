@@ -1,5 +1,5 @@
 use std::hint::black_box;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 
@@ -20,7 +20,7 @@ fn make_borders(center: &Chunk) -> ChunkBorders {
                 neighbor.coord = [x, y, z];
                 world
                     .chunks
-                    .insert(neighbor.coord, ChunkState::Generated(neighbor));
+                    .insert(neighbor.coord, ChunkState::Generated(Arc::new(neighbor)));
             }
         }
     }
