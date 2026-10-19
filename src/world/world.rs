@@ -2,6 +2,8 @@ use std::cmp::{Reverse, max};
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
+pub const GENERATION_SEED: i32 = 420;
+
 pub const CHUNK_VIEW_DISTANCE: i32 = 32;
 pub const CHUNK_Y_MAX: i32 = 10;
 pub const CHUNK_Y_MIN: i32 = -2;
@@ -15,6 +17,7 @@ use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
 use crate::voxel::Corner;
 use crate::world::chunk::ChunkRef;
 use crate::world::mesher::MeshRef;
+use crate::world::terrain_builders::TerrainBuilderV2;
 use crate::{
     camera::Camera,
     ui::UICommand,
@@ -130,12 +133,14 @@ pub struct World {
     last_camera_chunk: Option<ChunkCoord>,
 
     ui_sender: mpsc::Sender<UICommand>,
+
+    terrain_builder: TerrainBuilderV2,
 }
 
 impl World {
     pub fn new(ui_sender: mpsc::Sender<UICommand>) -> Self {
         let chunks = ChunkMap::new();
-        let perlin_function = noise::Perlin::new(420);
+        let perlin_function = noise::Perlin::new(GENERATION_SEED as u32);
         let fast_noise = TerrainPerlinBuilder::build_fast_noise();
 
         Self {
@@ -150,6 +155,7 @@ impl World {
             generation_time_channel: mpsc::channel(),
             last_camera_chunk: None,
             ui_sender,
+            terrain_builder: TerrainBuilderV2::new(GENERATION_SEED),
         }
     }
 
@@ -486,9 +492,10 @@ impl World {
             let sender_clone = self.generating_channel.0.clone();
             let time_sender = self.generation_time_channel.0.clone();
             let fast_noise_clone = self.fast_noise_fn.clone();
+            let terrain_builder_clone = self.terrain_builder.clone();
             thread_pool.execute(move || {
-                let chunk = TerrainPerlinBuilder::build_chunk_faster(
-                    &fast_noise_clone,
+                let chunk = terrain_builder_clone.build_chunk_faster(
+                    //&fast_noise_clone,
                     coord_clone,
                     Some(time_sender),
                 );
