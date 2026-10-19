@@ -1,6 +1,6 @@
 use std::{
     cmp::{max, min},
-    sync::mpsc,
+    sync::{Arc, mpsc},
     time::Instant,
 };
 
@@ -16,15 +16,55 @@ pub const STONE_HEIGHT: u32 = 10;
 
 pub const PERLIN_FREQUENCY: f64 = 0.0125f64;
 pub const DOMAIN_WARP_AMP: f32 = 30.0;
+pub const CONTINENTAL_FREQUENCY: f32 = 0.0005;
 
 pub const INTERPOLATION_SQUARE_SIZE: usize = 4;
 const PERLIN_MAP_SIZE: usize = CHUNK_SIZE_USIZE / INTERPOLATION_SQUARE_SIZE + 1;
 
 type HeightMap = [u32; CHUNK_SIZE_USIZE * CHUNK_SIZE_USIZE];
 
-pub struct TerrainPerlinBuilder {}
+#[derive(Clone)]
+pub struct TerrainPerlinBuilder {
+    pub continental_noise: Arc<fastnoise_lite::FastNoiseLite>,
+    pub errosion_noise: Arc<fastnoise_lite::FastNoiseLite>,
+    pub temperature_noise: Arc<fastnoise_lite::FastNoiseLite>,
+    pub humidity_noise: Arc<fastnoise_lite::FastNoiseLite>,
+}
 
 impl TerrainPerlinBuilder {
+    pub fn new(seed: i32) -> Self {
+        let mut continental_noise = fastnoise_lite::FastNoiseLite::new();
+        continental_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
+        continental_noise.set_seed(Some(seed));
+        continental_noise.set_frequency(Some(CONTINENTAL_FREQUENCY));
+        let continental_noise = Arc::new(continental_noise);
+
+        let mut errosion_noise = fastnoise_lite::FastNoiseLite::new();
+        errosion_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
+        errosion_noise.set_seed(Some(seed));
+        errosion_noise.set_frequency(Some(CONTINENTAL_FREQUENCY * 2.0));
+        let errosion_noise = Arc::new(errosion_noise);
+
+        let mut temperature_noise = fastnoise_lite::FastNoiseLite::new();
+        temperature_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
+        temperature_noise.set_seed(Some(seed));
+        temperature_noise.set_frequency(Some(CONTINENTAL_FREQUENCY * 2.0));
+        let temperature_noise = Arc::new(temperature_noise);
+
+        let mut humidity_noise = fastnoise_lite::FastNoiseLite::new();
+        humidity_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
+        humidity_noise.set_seed(Some(seed));
+        humidity_noise.set_frequency(Some(CONTINENTAL_FREQUENCY * 2.0));
+        let humidity_noise = Arc::new(humidity_noise);
+
+        Self {
+            continental_noise,
+            errosion_noise,
+            temperature_noise,
+            humidity_noise,
+        }
+    }
+
     pub fn build_chunk(
         noise_function: noise::Perlin,
         chunk_coord: ChunkCoord,

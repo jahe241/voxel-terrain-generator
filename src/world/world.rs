@@ -3,8 +3,8 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
 pub const CHUNK_VIEW_DISTANCE: i32 = 32;
-pub const CHUNK_Y_MAX: i32 = 5;
-pub const CHUNK_Y_MIN: i32 = -5;
+pub const CHUNK_Y_MAX: i32 = 10;
+pub const CHUNK_Y_MIN: i32 = -2;
 
 pub const MAX_GEN_IN_FLIGHT: u32 = 256;
 
