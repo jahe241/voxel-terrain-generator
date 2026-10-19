@@ -1,9 +1,15 @@
-use std::{collections::BTreeMap, sync::mpsc, time::Instant};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, mpsc},
+    time::Instant,
+};
 
 use crate::{
     voxel::{AO_LUT, Facing, INDICES, VERTICES, Vertex, Voxel, VoxelType, WorldPosition},
     world::chunk::{CHUNK_SIZE, CHUNK_SIZE_USIZE, Chunk, ChunkBorders, PaddedChunk},
 };
+
+pub type MeshRef = Arc<ChunkMesh>;
 
 #[derive(Clone, Debug)]
 pub struct ChunkMesh {

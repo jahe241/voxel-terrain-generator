@@ -14,13 +14,13 @@ use crate::ui::DevUI;
 use crate::utils::{vec_distance_2d_non_euclidean, vec_distance_3d_euclidean};
 use crate::voxel::Corner;
 use crate::world::chunk::ChunkRef;
+use crate::world::mesher::MeshRef;
 use crate::{
     camera::Camera,
     ui::UICommand,
     voxel::WorldPosition,
     world::{
         chunk::{CHUNK_SIZE, Chunk, ChunkBorders, ChunkCoord},
-        mesher::ChunkMesh,
         terrain_builders::TerrainPerlinBuilder,
     },
 };
@@ -31,7 +31,7 @@ pub enum ChunkState {
     Generating,
     Generated(ChunkRef),
     Meshing(ChunkRef),
-    Meshed(ChunkRef, ChunkMesh),
+    Meshed(ChunkRef, MeshRef),
 }
 
 pub type ChunkMap = HashMap<ChunkCoord, ChunkState>;

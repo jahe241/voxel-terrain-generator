@@ -10,7 +10,7 @@ use crate::{
     },
     ui::{self, DevUI, UICommand},
     voxel::{self, VERTEX_SIZE},
-    world::{self, chunk::ChunkCoord, mesher::ChunkMesh},
+    world::{self, chunk::ChunkCoord, mesher::MeshRef},
 };
 
 // Used for "saving" already meshed chunks  (vertex buffer, index buffer, indices.len)
@@ -97,7 +97,7 @@ impl Renderer {
 
     pub fn take_meshed_chunks(
         &mut self,
-        meshes: Vec<(ChunkCoord, ChunkMesh)>,
+        meshes: Vec<(ChunkCoord, MeshRef)>,
         gpu_context: &GPUContext,
     ) {
         for mesh in meshes.iter() {

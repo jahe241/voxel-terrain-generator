@@ -10,6 +10,7 @@ use winit::{
 
 use crate::ui::{self, DevUI, UICommand};
 use crate::world::chunk::ChunkRef;
+use crate::world::mesher::MeshRef;
 use crate::{
     camera::{self, CameraEngineResource},
     render::{context, renderer},
@@ -115,14 +116,15 @@ impl Engine {
             self.world.set_chunks_to_meshing(&[coord]);
         }
         // Collect result of the meshing threads
-        let mut chunk_meshs: Vec<(ChunkCoord, ChunkMesh)> = Vec::new();
+        let mut chunk_meshs: Vec<(ChunkCoord, MeshRef)> = Vec::new();
         for (coord, chunk, chunk_mesh) in self.mesh_channel.1.try_iter() {
             // Only consume the result, when the chunk mesh is still needed
             if let Some(ChunkState::Meshing(_)) = self.world.chunks.get(&coord) {
+                let mesh_ref = Arc::new(chunk_mesh);
                 self.world
                     .chunks
-                    .insert(coord, ChunkState::Meshed(chunk, chunk_mesh.clone()));
-                chunk_meshs.push((coord, chunk_mesh));
+                    .insert(coord, ChunkState::Meshed(chunk, mesh_ref.clone()));
+                chunk_meshs.push((coord, mesh_ref));
             }
         }
         // Upload meshed chunks to renderer
