@@ -8,7 +8,7 @@ pub const CHUNK_VIEW_DISTANCE: i32 = 32;
 pub const CHUNK_Y_MAX: i32 = 10;
 pub const CHUNK_Y_MIN: i32 = -2;
 
-pub const MAX_GEN_IN_FLIGHT: u32 = 256;
+pub const MAX_GEN_IN_FLIGHT: u32 = CHUNK_VIEW_DISTANCE as u32 * 4;
 
 use egui::emath::OrderedFloat;
 
@@ -562,6 +562,11 @@ impl World {
             self.generation_count += generation_time_batch_count;
         }
 
+        let noise_values = self.terrain_builder.get_noise_values(
+            camera.position.x.round() as i32,
+            camera.position.z.round() as i32,
+        );
+
         DevUI::send_commands(
             &self.ui_sender,
             vec![
@@ -573,6 +578,7 @@ impl World {
                     "Chunk Generations".to_string(),
                     format!("{}", self.generation_count),
                 ),
+                UICommand::Message("Noise Values: ".to_string(), format!("{}", noise_values)),
             ],
         );
     }

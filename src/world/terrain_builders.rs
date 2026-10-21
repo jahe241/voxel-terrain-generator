@@ -1,5 +1,6 @@
 use std::{
     cmp::{max, min},
+    fmt::Display,
     sync::{Arc, mpsc},
     time::Instant,
 };
@@ -11,17 +12,22 @@ use crate::{
     voxel::VoxelType,
     world::{
         chunk::{CHUNK_SIZE, CHUNK_SIZE_USIZE, CHUNK_VOXEL_COUNT, Chunk, ChunkCoord},
-        world::GENERATION_SEED,
+        world::{CHUNK_Y_MAX, GENERATION_SEED},
     },
 };
 
 pub const STONE_HEIGHT: u32 = 10;
 
+pub const CONTINENTAL_SEED: i32 = GENERATION_SEED * 2;
+pub const ERROSION_SEED: i32 = GENERATION_SEED / 2;
+
 pub const PERLIN_FREQUENCY: f64 = 0.0125f64;
 pub const DOMAIN_WARP_AMP: f32 = 30.0;
 
-pub const CONTINENTAL_FREQUENCY: f32 = 0.0005;
+pub const CONTINENTAL_FREQUENCY: f32 = 0.005;
 pub const CONTINENTAL_HEIGT_FACTOR: i32 = 30;
+
+pub const ERROSION_FREQUENCE: f32 = 0.01;
 
 pub const INTERPOLATION_SQUARE_SIZE: usize = 4;
 const PERLIN_MAP_SIZE: usize = CHUNK_SIZE_USIZE / INTERPOLATION_SQUARE_SIZE + 1;
@@ -263,6 +269,16 @@ pub struct NoiseValues {
     pub humidity: f32,
 }
 
+impl Display for NoiseValues {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "C: {:.2}; E: {:.2}; H: {:.2}; T: {:.2}",
+            self.continental, self.errosion, self.humidity, self.temperature
+        )
+    }
+}
+
 #[derive(Clone)]
 pub struct TerrainBuilderV2 {
     pub continental_noise: Arc<fastnoise_lite::FastNoiseLite>,
@@ -275,15 +291,15 @@ impl TerrainBuilderV2 {
     pub fn new(seed: i32) -> Self {
         let mut continental_noise = fastnoise_lite::FastNoiseLite::new();
         continental_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
-        continental_noise.set_seed(Some(seed));
+        continental_noise.set_seed(Some(CONTINENTAL_SEED));
         continental_noise.set_frequency(Some(CONTINENTAL_FREQUENCY));
         continental_noise.set_domain_warp_amp(Some(DOMAIN_WARP_AMP));
         let continental_noise = Arc::new(continental_noise);
 
         let mut errosion_noise = fastnoise_lite::FastNoiseLite::new();
         errosion_noise.set_noise_type(Some(fastnoise_lite::NoiseType::Perlin));
-        errosion_noise.set_seed(Some(seed));
-        errosion_noise.set_frequency(Some(CONTINENTAL_FREQUENCY * 2.0));
+        errosion_noise.set_seed(Some(ERROSION_SEED));
+        errosion_noise.set_frequency(Some(ERROSION_FREQUENCE));
         let errosion_noise = Arc::new(errosion_noise);
 
         let mut temperature_noise = fastnoise_lite::FastNoiseLite::new();
@@ -315,13 +331,35 @@ impl TerrainBuilderV2 {
         }
     }
 
-    pub fn calc_height(&self, x: i32, z: i32) -> u32 {
-        let values = self.get_noise_values(x, z);
-        let mut height = 5.0;
-        height *= values.continental * CONTINENTAL_HEIGT_FACTOR as f32;
-        height += values.errosion * CONTINENTAL_HEIGT_FACTOR as f32;
+    pub fn get_noise_value(noise_fn: &fastnoise_lite::FastNoiseLite, x: f32, z: f32) -> f32 {
+        (noise_fn.get_noise_2d(x, z) + 1.) / 2.
+    }
 
-        height.round() as u32
+    pub fn calc_height(&self, x: i32, z: i32) -> u32 {
+        //let values = self.get_noise_values(x, z);
+
+        let base = CHUNK_SIZE as i32 * CHUNK_Y_MAX;
+
+        const VALS: [f32; 6] = [1.0, 0.75, 0.5, 0.25, 0.2, 0.125];
+
+        let (x, z) = (x as f32, z as f32);
+        let mut e = (VALS[0]
+            * Self::get_noise_value(self.continental_noise.as_ref(), VALS[0] * x, VALS[0] * z))
+            + (VALS[1]
+                * Self::get_noise_value(self.errosion_noise.as_ref(), x * VALS[1], z * VALS[1]))
+            + (VALS[2]
+                * Self::get_noise_value(self.errosion_noise.as_ref(), x * VALS[2], z * VALS[2]))
+            + (VALS[3]
+                * Self::get_noise_value(self.errosion_noise.as_ref(), x * VALS[3], z * VALS[3]))
+            + (VALS[4] * Self::get_noise_value(self.errosion_noise.as_ref(), x * VALS[4], z * VALS[4]))
+            + (VALS[5] * Self::get_noise_value(self.errosion_noise.as_ref(), x * VALS[5], z * VALS[5]));
+        e /= VALS[0] + VALS[1] + VALS[2] + VALS[3] + VALS[4] + VALS[5];
+
+        e = e.powf(3.);
+
+        let e = e * base as f32;
+
+        e.round().abs() as u32
     }
 
     #[allow(clippy::needless_range_loop)]
